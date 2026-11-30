@@ -247,6 +247,16 @@ breadcrumb: Code README
 | [`meshes.mjs`](./dist/downloads/reflection-explorer/experimental/built/reflection-explorer/meshes.mjs.txt) | Mesh generators: non-indexed triangles, positions and unit normals as vec3. |
 | [`reflectMath.mjs`](./dist/downloads/reflection-explorer/experimental/built/reflection-explorer/reflectMath.mjs.txt) | The explorer's pure logic: matrices, orbiting objects, and which settings each half of a split view uses. |
 
+### `experimental/built/robot-arm/`
+
+*Source for `robot-arm` (read-only copies): [browse all files](./dist/downloads/robot-arm/index.html) · [download .zip](./dist/downloads/robot-arm.zip)*
+
+| File | Description |
+| --- | --- |
+| [`main.mjs`](./dist/downloads/robot-arm/experimental/built/robot-arm/main.mjs.txt) | *(no header comment)* |
+| [`robot-arm-model.mjs`](./dist/downloads/robot-arm/experimental/built/robot-arm/robot-arm-model.mjs.txt) | *(no header comment)* |
+| [`robot-arm-view.mjs`](./dist/downloads/robot-arm/experimental/built/robot-arm/robot-arm-view.mjs.txt) | *(no header comment)* |
+
 ### `experimental/built/shader-stages/`
 
 *Source for `shader-stages` (read-only copies): [browse all files](./dist/downloads/shader-stages/index.html) · [download .zip](./dist/downloads/shader-stages.zip)*
