@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Robot arm (three.js, WebGL2)</title>
+<link rel="icon" href="data:,">
+
+<!-- three.js, pinned. With Vite/npm, `import 'three'` resolves from node_modules and this map is simply unused. -->
+
+
+<style>:root{--ink:#1f2530;--muted:#667085;--accent:#e8892b;--track-off:#d3d9e1;--panel:#ffffffe6}*{box-sizing:border-box}html,body{background:#f4f6f9;height:100%;margin:0;overflow:hidden}body{color:var(--ink);font:14px/1.4 system-ui,-apple-system,Segoe UI,sans-serif}#gl-canvas{touch-action:none;width:100%;height:100%;display:block;position:fixed;inset:0}.panel{background:var(--panel);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);border-radius:12px;width:300px;max-height:calc(100% - 24px);padding:14px 16px 12px;position:fixed;top:12px;left:12px;overflow:auto;box-shadow:0 4px 24px #141e3224}h1{margin:0 0 8px;font-size:16px}h2{letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:14px 0 6px;font-size:11px}.joint{margin-bottom:8px;display:block}.joint .row{justify-content:space-between;align-items:baseline;display:flex}.joint output{font-variant-numeric:tabular-nums;font-weight:600}.joint small{color:var(--muted);font-size:11px;display:block}input[type=range]{appearance:none;--lo:-1;--hi:2;--band:linear-gradient(90deg, var(--track-off) 0 calc(8px + (100% - 16px) * var(--lo)), var(--accent) 0 calc(8px + (100% - 16px) * var(--hi)), var(--track-off) 0);background:0 0;width:100%;height:20px;margin:2px 0 0}input[type=range]::-webkit-slider-runnable-track{background:var(--band);border-radius:3px;height:6px}input[type=range]::-moz-range-track{background:var(--band);border-radius:3px;height:6px}input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;border:2px solid var(--ink);background:#fff;border-radius:50%;width:16px;height:16px;margin-top:-5px;box-shadow:0 1px 3px #0000004d}input[type=range]::-moz-range-thumb{border:2px solid var(--ink);background:#fff;border-radius:50%;width:12px;height:12px}input[type=range]:focus-visible{outline-offset:2px;border-radius:4px;outline:2px solid #3b82f6}.controls{flex-wrap:wrap;align-items:center;gap:6px;display:flex}.controls label{align-items:center;gap:6px;display:flex}button,select{font:inherit;color:inherit;cursor:pointer;background:#fff;border:1px solid #c4ccd8;border-radius:8px;padding:5px 10px}button:hover{background:#f0f3f8}button[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}.speed{align-items:center;gap:8px;margin-top:6px;display:flex}.speed input{--accent:var(--ink);flex:1}.speed output{text-align:right;font-variant-numeric:tabular-nums;width:3ch}#status{min-height:1.4em;color:var(--muted);margin:12px 0 2px;font-size:12px}#status.blocked{color:#b54708;font-weight:600}#hint,#info{color:var(--muted);margin:0;font-size:11px}@media (width<=640px){.panel{border-radius:12px 12px 0 0;width:auto;max-height:55%;inset:auto 0 0}}</style>
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"
+  }
+}
+</script>
+  <script type="module" crossorigin src="../../../assets/experimental/built/robot-arm/app-9dfrqYYY.js"></script>
+  <link rel="modulepreload" crossorigin href="../../../assets/modulepreload-polyfill-P2Xu9kJm.js">
+  <link rel="modulepreload" crossorigin href="../../../assets/OrbitControls-dv5WvKEb.js">
+</head>
+
+<body>
+<canvas id="gl-canvas">Oops ... your browser doesn't support the HTML5 canvas element</canvas>
+
+<main class="panel">
+  <h1>Robot arm</h1>
+
+  <h2>Joints</h2>
+  <label class="joint">
+    <span class="row"><span>body angle</span><output id="out1">0°</output></span>
+    <input id="slider1" type="range" min="-180" max="180" step="1" value="0">
+    <small id="range1"></small>
+  </label>
+  <label class="joint">
+    <span class="row"><span>lower arm angle</span><output id="out2">0°</output></span>
+    <input id="slider2" type="range" min="-180" max="180" step="1" value="0">
+    <small id="range2"></small>
+  </label>
+  <label class="joint">
+    <span class="row"><span>upper arm angle</span><output id="out3">0°</output></span>
+    <input id="slider3" type="range" min="-180" max="180" step="1" value="0">
+    <small id="range3"></small>
+  </label>
+
+  <h2>Animation</h2>
+  <div class="controls">
+    <button id="anim-toggle" type="button" aria-pressed="false">▶ Animate</button>
+    <select id="anim-mode" aria-label="Animation">
+      <option value="wave">Wave (sine sweep)</option>
+      <option value="pick">Pick &amp; place</option>
+      <option value="spin">Turntable</option>
+    </select>
+  </div>
+  <label class="speed">speed
+    <input id="anim-speed" type="range" min="0.25" max="3" step="0.25" value="1">
+    <output id="speed-out">1×</output>
+  </label>
+
+  <h2>Camera</h2>
+  <div class="controls">
+    <button id="cam-home" type="button">Reset</button>
+    <button id="cam-front" type="button">Front</button>
+    <button id="cam-side" type="button">Side</button>
+    <button id="cam-top" type="button">Top</button>
+    <label><input id="cam-auto" type="checkbox"> auto-rotate</label>
+  </div>
+
+  <p id="status" role="status" aria-live="polite"></p>
+  <p id="hint">Drag to orbit · wheel to zoom · right-drag to pan</p>
+  <p id="info"></p>
+</main>
+
+</body>
+</html>
