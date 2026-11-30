@@ -7,8 +7,8 @@ import {
   bresenhamLine, bresenhamCircle,
   wuLine, wuCircle,
   supersampleLine, supersampleCircle,
-} from './raster.js';
-import { GridRenderer } from './renderer.js';
+} from './raster.mjs';
+import { GridRenderer } from './renderer.mjs';
 
 const CANVAS_CSS = 440;        // size of each canvas, CSS px
 const HANDLE_GRAB_PX = 16;     // pointer grab radius for a handle, CSS px
