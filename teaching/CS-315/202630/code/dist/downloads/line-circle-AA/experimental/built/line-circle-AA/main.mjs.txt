@@ -1,4 +1,4 @@
-// main.js
+// main.mjs
 // Controller for a side-by-side comparison: a LEFT canvas with no antialiasing
 // (hard Bresenham) and a RIGHT canvas antialiased by a selectable method.
 // Both share one set of geometry (subdivisions, shape, endpoints, colour), so
@@ -206,9 +206,12 @@ function init() {
     left.renderer.clearStroke();
     left.renderer.render();
 
-    // right: selected AA method
+    // right: selected method. 'msaa' and 'stroke' both draw the true shape as
+    // filled geometry (no cells); they differ only in whether the context is
+    // multisampled. 'wu' and 'supersample' shade cells by coverage.
     applyShared(right.renderer);
-    if (state.method === 'msaa') {
+    const strokeMethod = state.method === 'msaa' || state.method === 'stroke';
+    if (strokeMethod) {
       right.renderer.setCells([]);
       const stroke = strokeGeometry();
       if (stroke) right.renderer.setStroke(stroke.verts, stroke.mode);
@@ -223,8 +226,13 @@ function init() {
   }
 
   function updateLabels() {
-    const names = { wu: 'Area coverage (Wu)', supersample: 'Supersampling', msaa: 'MSAA (hardware)' };
-    document.getElementById('rightLabel').textContent = `Antialiased — ${names[state.method]}`;
+    const captions = {
+      wu: 'Antialiased — Area coverage (Wu)',
+      supersample: 'Antialiased — Supersampling',
+      msaa: 'Antialiased — MSAA (hardware)',
+      stroke: 'Geometry, no antialiasing',
+    };
+    document.getElementById('rightLabel').textContent = captions[state.method];
     document.getElementById('hint').textContent = state.pending
       ? (state.mode === 'line' ? 'Click the end point.' : 'Click a point on the circle to set the radius.')
       : 'Click a cell on either grid to place a shape, or drag the blue handles.';

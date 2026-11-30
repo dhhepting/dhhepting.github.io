@@ -1,4 +1,4 @@
-// renderer.js
+// renderer.mjs
 // DOM-free WebGL2 renderer for a square grid of cells. One instance per
 // canvas/context. Dependency flows controller -> renderer only: this module
 // never touches `document` or `window`; it is handed a WebGL2 context.
@@ -236,17 +236,19 @@ export class GridRenderer {
     gl.uniform1f(this.lineLoc.uGridSize, this.gridSize);
     gl.uniform1f(this.lineLoc.uPointSize, 1.0);
 
-    // 2. filled stroke (MSAA method)
+    // 2. grid lines. Drawn AFTER the cells (so cell borders stay visible) but
+    // BEFORE the stroke (so the filled stroke reads as a clean band instead of
+    // being hatched by the grid).
+    gl.uniform3fv(this.lineLoc.uColor, this.gridColor);
+    gl.bindVertexArray(this.gridVAO);
+    gl.drawArrays(gl.LINES, 0, this.gridLineVertexCount);
+
+    // 3. filled stroke (the geometry methods: MSAA and aliased-geometry)
     if (this.strokeVertexCount > 0) {
       gl.uniform3fv(this.lineLoc.uColor, this.fillColor);
       gl.bindVertexArray(this.strokeVAO);
       gl.drawArrays(this.strokeMode, 0, this.strokeVertexCount);
     }
-
-    // 3. grid lines
-    gl.uniform3fv(this.lineLoc.uColor, this.gridColor);
-    gl.bindVertexArray(this.gridVAO);
-    gl.drawArrays(gl.LINES, 0, this.gridLineVertexCount);
 
     // 4. ideal-shape overlay
     if (this.overlayVertexCount > 0) {
