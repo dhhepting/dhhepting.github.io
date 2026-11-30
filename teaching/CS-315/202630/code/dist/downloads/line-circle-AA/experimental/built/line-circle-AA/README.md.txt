@@ -66,11 +66,10 @@ touches." More accurate than Wu, at O(cells · k²) cost — noticeable at large
 with a big circle.
 
 **MSAA (hardware).** The GPU multisamples the *edges of drawn geometry*. There's
-nothing to multisample about axis-aligned filled cells, so this method instead
+nothing useful to multisample about on/off filled cells, so this method instead
 draws the true shape as a filled one-cell-wide stroke (a quad for the line, a
 ring triangle-strip for the circle) into a context created with
-`antialias: true`, and lets the hardware smooth its edges. This is why the right
-context requests multisampling and the left never does.
+`antialias: true`, and lets the hardware smooth its edges.
 
 ### Two differences worth noticing
 
@@ -83,5 +82,38 @@ context requests multisampling and the left never does.
 - **Gamma.** The coverage methods (Wu, supersampling) composite their greys
   against white **in linear light** inside the cell fragment shader, then
   re-encode to sRGB, so partial cells don't come out too dark. Hardware MSAA
-  blends in the framebuffer, which is *not* gamma-correct by default — a visible
-  contrast if you compare a diagonal under MSAA against the same under Wu.
+  resolves (averages samples) in the framebuffer's stored space, which is *not*
+  gamma-correct by default — a visible contrast if you compare a diagonal under
+  MSAA against the same under Wu.
+
+## What `antialias: true` actually does
+
+On the **default framebuffer** (the one that reaches the screen), requesting
+`antialias: true` is implemented as MSAA on every browser — commonly 4×, clamped
+to what the GPU reports. Worth knowing:
+
+- It's a **request, not a guarantee**: the spec leaves the technique
+  implementation-defined. The page prints `gl.getContextAttributes().antialias`
+  for both canvases so you can see what was actually granted.
+- It covers **only the default framebuffer**. Render into your own framebuffer
+  object and the flag does nothing there — in WebGL2 you'd build MSAA yourself
+  with `renderbufferStorageMultisample` + `blitFramebuffer` to resolve.
+- It smooths **geometry edges, not shading**: coverage/depth is sampled at
+  several sub-positions per pixel, but the fragment shader still runs once per
+  pixel. So it does nothing for aliasing produced inside a primitive or by the
+  shader.
+- You **can't pick the sample count** through the attribute; the driver decides.
+
+### Does the right canvas apply two AA methods at once?
+
+Not in this app — by design. MSAA is a property of the whole backbuffer, so it
+can't be switched off for individual draws. If the right context were always
+`antialias: true`, then under Wu or supersampling the hardware would *also*
+feather the outer edges of the filled cells (they fall on fractional pixel
+positions here), plus the grid lines, overlay and handle points — a second AA
+technique stacked on the first. To keep each comparison clean, the right context
+is created with `antialias: true` **only** for the MSAA method and
+`antialias: false` otherwise; switching across that boundary recreates the
+context (a fresh canvas node, since `getContext` ignores attributes once a
+context exists). The `getContextAttributes().antialias` readout flips with the
+method, confirming exactly one technique is ever active per canvas.

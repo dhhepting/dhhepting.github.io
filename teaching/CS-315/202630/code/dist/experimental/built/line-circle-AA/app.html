@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Bresenham Rasterization — Aliased vs Antialiased</title>
   <style>:root{--lightningcss-light:initial;--lightningcss-dark: ;color-scheme:light}body{color:#1a1a1a;background:#f6f6f8;margin:0;padding:24px;font:15px/1.5 system-ui,-apple-system,sans-serif}h1{margin:0 0 2px;font-size:19px}p.sub{color:#666;margin:0 0 20px;font-size:13px}.stage{flex-wrap:wrap;gap:24px;display:flex}.pane .caption{margin-bottom:6px;font-size:13px;font-weight:600}canvas{cursor:crosshair;background:#fff;border:1px solid #ccc;display:block}.panel{flex-wrap:wrap;align-items:flex-end;gap:22px 32px;max-width:920px;margin-top:22px;display:flex}.field{flex-direction:column;gap:6px;display:flex}.field>span.lbl{font-size:13px;font-weight:600}input[type=range]{width:160px}.modes label,.check label{margin-right:12px;font-weight:400}select,button{font:inherit;background:#fff;border:1px solid #bbb;border-radius:6px;padding:6px 12px}button{cursor:pointer}button:hover{background:#f0f0f4}#hint{color:#334;background:#e9ecff;border-radius:6px;max-width:900px;margin-top:18px;padding:8px 10px;font-size:13px}code{background:#eee;border-radius:4px;padding:1px 5px}p.note{color:#666;max-width:900px;font-size:12px}</style>
-  <script type="module" crossorigin src="../../../assets/experimental/built/line-circle-AA/app-B6M4WWmB.js"></script>
+  <script type="module" crossorigin src="../../../assets/experimental/built/line-circle-AA/app-KHd5iZBV.js"></script>
   <link rel="modulepreload" crossorigin href="../../../assets/modulepreload-polyfill-P2Xu9kJm.js">
 </head>
 <body>
@@ -68,6 +68,11 @@
       <button id="clear" type="button">Clear</button>
     </div>
   </div>
+
+  <p id="hint"></p>
+  <p id="ctxInfo" class="note"></p>
+
+  <p class="note">Serve over HTTP (e.g. <code>npx serve</code>) — ES modules will not load from <code>file://</code>.</p>
 
 </body>
 </html>
