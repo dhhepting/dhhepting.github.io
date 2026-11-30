@@ -24,10 +24,10 @@ Open the printed URL (e.g. `http://localhost:3000`).
 
 | File          | Role                                                                 |
 | ------------- | -------------------------------------------------------------------- |
-| `index.html`  | Two canvases + shared controls; loads the controller as a module.    |
-| `raster.js`   | Pure algorithms — Bresenham (hard) plus Wu and supersampling (AA).   |
-| `renderer.js` | `GridRenderer`, a DOM-free WebGL2 renderer; one instance per canvas. |
-| `main.js`     | Controller: builds both renderers, holds shared state, wires the UI. |
+| `app.html`  | Two canvases + shared controls; loads the controller as a module.    |
+| `raster.mjs`   | Pure algorithms — Bresenham (hard) plus Wu and supersampling (AA).   |
+| `renderer.mjs` | `GridRenderer`, a DOM-free WebGL2 renderer; one instance per canvas. |
+| `main.mjs`     | Controller: builds both renderers, holds shared state, wires the UI. |
 
 The renderer never touches `document`/`window` — the controller hands each
 instance its own WebGL2 context and tells it what to draw.
@@ -48,10 +48,10 @@ radius for a circle), or drag the blue handles on either grid.
 Origin is bottom-left; integer cell `(i, j)` has its centre at `(i+0.5, j+0.5)`,
 and the ideal shape runs through those centres.
 
-## The three antialiasing methods
+## Antialiasing methods
 
-All three take the same Bresenham-drawn shape and differ in how (or whether)
-they shade partial cells.
+The cell-based methods take the same Bresenham-drawn shape and differ in how they
+shade partial cells; the two geometry methods leave the raster model entirely.
 
 **Area coverage (Wu).** Xiaolin Wu's algorithm. Bresenham's decision variable
 already measures how far the ideal shape sits from the chosen cell, but only its
@@ -69,7 +69,20 @@ with a big circle.
 nothing useful to multisample about on/off filled cells, so this method instead
 draws the true shape as a filled one-cell-wide stroke (a quad for the line, a
 ring triangle-strip for the circle) into a context created with
-`antialias: true`, and lets the hardware smooth its edges.
+`antialias: true`, and lets the hardware smooth its edges. Note this is a
+*different representation* from the cell methods: the band is straight because
+it's real geometry, and MSAA only softens its edges — so most of the dramatic
+gap from the Bresenham staircase is the geometry, not the MSAA.
+
+**Stroke geometry (no AA).** The exact same filled stroke as the MSAA method, but
+drawn into a context with `antialias: false`. It isolates what MSAA actually
+buys you: flip between this and MSAA and the band goes from hard, aliased edges
+to softened ones, while the straight-line shape (the big difference from the
+staircase) stays the same. The context readout shows `right: false` here and
+`right: true` under MSAA.
+
+The grid lines are drawn *under* the filled stroke (but over the cells), so the
+geometry methods read as a clean band rather than being hatched by the grid.
 
 ### Two differences worth noticing
 
