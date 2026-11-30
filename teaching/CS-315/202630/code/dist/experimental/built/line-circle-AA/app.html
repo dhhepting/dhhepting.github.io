@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Bresenham Rasterization — Aliased vs Antialiased</title>
+  <style>:root{--lightningcss-light:initial;--lightningcss-dark: ;color-scheme:light}body{color:#1a1a1a;background:#f6f6f8;margin:0;padding:24px;font:15px/1.5 system-ui,-apple-system,sans-serif}h1{margin:0 0 2px;font-size:19px}p.sub{color:#666;margin:0 0 20px;font-size:13px}.stage{flex-wrap:wrap;gap:24px;display:flex}.pane .caption{margin-bottom:6px;font-size:13px;font-weight:600}canvas{cursor:crosshair;background:#fff;border:1px solid #ccc;display:block}.panel{flex-wrap:wrap;align-items:flex-end;gap:22px 32px;max-width:920px;margin-top:22px;display:flex}.field{flex-direction:column;gap:6px;display:flex}.field>span.lbl{font-size:13px;font-weight:600}input[type=range]{width:160px}.modes label,.check label{margin-right:12px;font-weight:400}select,button{font:inherit;background:#fff;border:1px solid #bbb;border-radius:6px;padding:6px 12px}button{cursor:pointer}button:hover{background:#f0f0f4}#hint{color:#334;background:#e9ecff;border-radius:6px;max-width:900px;margin-top:18px;padding:8px 10px;font-size:13px}code{background:#eee;border-radius:4px;padding:1px 5px}p.note{color:#666;max-width:900px;font-size:12px}</style>
+  <script type="module" crossorigin src="../../../assets/experimental/built/line-circle-AA/app-B6M4WWmB.js"></script>
+  <link rel="modulepreload" crossorigin href="../../../assets/modulepreload-polyfill-P2Xu9kJm.js">
+</head>
+<body>
+  <h1>Bresenham Rasterization — aliased vs antialiased</h1>
+  <p class="sub">Same line/circle drawn on both grids. Left is hard Bresenham; right applies the selected method.</p>
+
+  <div class="stage">
+    <div class="pane">
+      <div class="caption">No antialiasing (Bresenham)</div>
+      <canvas id="glLeft" width="440" height="440"></canvas>
+    </div>
+    <div class="pane">
+      <div class="caption" id="rightLabel">Antialiased</div>
+      <canvas id="glRight" width="440" height="440"></canvas>
+    </div>
+  </div>
+
+  <div class="panel">
+    <label class="field">
+      <span class="lbl">Subdivisions</span>
+      <input id="subdivisions" type="range" min="4" max="128" step="1" value="24" />
+      <span id="subLabel">24 × 24</span>
+    </label>
+
+    <div class="field modes">
+      <span class="lbl">Shape</span>
+      <div>
+        <label><input type="radio" name="mode" value="line" checked /> Line</label>
+        <label><input type="radio" name="mode" value="circle" /> Circle</label>
+      </div>
+    </div>
+
+    <label class="field">
+      <span class="lbl">Cell colour</span>
+      <input id="fill" type="color" value="#000000" />
+    </label>
+
+    <label class="field">
+      <span class="lbl">AA method (right)</span>
+      <select id="method">
+        <option value="wu">Area coverage (Wu)</option>
+        <option value="supersample">Supersampling (k×k)</option>
+        <option value="msaa">MSAA (hardware)</option>
+      </select>
+    </label>
+
+    <label class="field" id="samplesRow">
+      <span class="lbl">Supersamples</span>
+      <input id="samples" type="range" min="2" max="6" step="1" value="4" />
+      <span id="samplesLabel">4 × 4</span>
+    </label>
+
+    <div class="field check">
+      <span class="lbl">Overlay</span>
+      <div><label><input id="ideal" type="checkbox" /> Show ideal shape</label></div>
+    </div>
+
+    <div class="field">
+      <span class="lbl">&nbsp;</span>
+      <button id="clear" type="button">Clear</button>
+    </div>
+  </div>
+
+</body>
+</html>

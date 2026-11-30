@@ -198,6 +198,16 @@ breadcrumb: Code README
 | [`lightMath.mjs`](./dist/downloads/light-view-explorer/experimental/built/light-view-explorer/lightMath.mjs.txt) | The light-view explorer's pure logic: the scene of shadowMap.js (a cube, a triangle) plus a floor, the light's and the projector's matrices, the slide of pro... |
 | [`main.mjs`](./dist/downloads/light-view-explorer/experimental/built/light-view-explorer/main.mjs.txt) | *(no header comment)* |
 
+### `experimental/built/line-circle-AA/`
+
+*Source for `line-circle-AA` (read-only copies): [browse all files](./dist/downloads/line-circle-AA/index.html) · [download .zip](./dist/downloads/line-circle-AA.zip)*
+
+| File | Description |
+| --- | --- |
+| [`main.mjs`](./dist/downloads/line-circle-AA/experimental/built/line-circle-AA/main.mjs.txt) | Controller for a side-by-side comparison: a LEFT canvas with no antialiasing (hard Bresenham) and a RIGHT canvas antialiased by a selectable method. |
+| [`raster.mjs`](./dist/downloads/line-circle-AA/experimental/built/line-circle-AA/raster.mjs.txt) | Pure rasterization algorithms. |
+| [`renderer.mjs`](./dist/downloads/line-circle-AA/experimental/built/line-circle-AA/renderer.mjs.txt) | DOM-free WebGL2 renderer for a square grid of cells. |
+
 ### `experimental/built/model-view-projection/`
 
 *Source for `model-view-projection` (read-only copies): [browse all files](./dist/downloads/model-view-projection/index.html) · [download .zip](./dist/downloads/model-view-projection.zip)*
