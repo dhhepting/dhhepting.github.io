@@ -7,8 +7,8 @@ import {
   bresenhamLine, bresenhamCircle,
   wuLine, wuCircle,
   supersampleLine, supersampleCircle,
-} from './raster.mjs';
-import { GridRenderer } from './renderer.mjs';
+} from './raster.js';
+import { GridRenderer } from './renderer.js';
 
 const CANVAS_CSS = 440;        // size of each canvas, CSS px
 const HANDLE_GRAB_PX = 16;     // pointer grab radius for a handle, CSS px
@@ -40,8 +40,37 @@ function init() {
     return { canvas, gl, renderer };
   }
 
+  // The right context is multisampled ONLY for the MSAA method. MSAA applies to
+  // the whole backbuffer and can't be scoped per draw, so leaving it on for the
+  // coverage methods would stack a second AA technique (feathering cell edges,
+  // grid lines, overlay). Matching the context to the method keeps exactly one
+  // technique acting at a time. Switching across that boundary needs a fresh
+  // context, so we swap in a new canvas node (getContext ignores attributes on
+  // a context that already exists).
   const left = setupCanvas('glLeft', false);
-  const right = setupCanvas('glRight', true);
+  let right = null;
+  let rightAA = null;
+  let drag = null;   // active drag { side, id }; declared here so buildRight can reset it
+
+  function updateContextReadout() {
+    const la = left?.gl?.getContextAttributes().antialias;
+    const ra = right?.gl?.getContextAttributes().antialias;
+    const el = document.getElementById('ctxInfo');
+    if (el) el.textContent = `getContextAttributes().antialias — left: ${la} · right: ${ra}`;
+  }
+
+  function buildRight(antialias) {
+    const old = document.getElementById('glRight');
+    const fresh = old.cloneNode(false);   // copies attributes, drops the context
+    old.replaceWith(fresh);
+    right = setupCanvas('glRight', antialias);
+    rightAA = antialias;
+    drag = null;
+    if (right) attachPointer(right);
+    updateContextReadout();
+  }
+
+  buildRight(false);   // initial method is Wu -> no context MSAA
   if (!left || !right) {
     document.getElementById('hint').textContent = 'WebGL2 is not available in this browser.';
     return;
@@ -58,8 +87,6 @@ function init() {
     circle: { center: [12, 12], radius: 8 },
     pending: null,
   };
-
-  let drag = null;   // { side, id }
 
   // ---------------------------------------------------- geometry / coverage
   function hardCells() {
@@ -279,8 +306,7 @@ function init() {
       }
     });
   }
-  attachPointer(left);
-  attachPointer(right);
+  attachPointer(left);   // right is wired inside buildRight()
 
   // ---------------------------------------------------------------- UI wiring
   const subInput = document.getElementById('subdivisions');
@@ -316,6 +342,8 @@ function init() {
 
   methodInput.addEventListener('change', () => {
     state.method = methodInput.value;
+    const wantAA = state.method === 'msaa';
+    if (wantAA !== rightAA) buildRight(wantAA);   // recreate context only when AA need changes
     syncSamplesVisibility();
     refresh();
   });
