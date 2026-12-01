@@ -192,7 +192,7 @@
   </div>
 
   <div class="mb-3">
-    <span class="text-muted">Photos page not created yet — [[21_2026-11-30-photos]] will show red in Moodle until photos are added</span>
+    <a href="/wiki/CS-315/202630/21_2026-11-30-photos/">View/copy this meeting's photos (separate page)</a>
   </div>
 
   <h3>Name for this page</h3>
@@ -281,7 +281,148 @@ Make sure that you use your [[Personal Wiki Page|Personal Wiki Page (PWP)]] to s
 </textarea>
     
   </div><h3>Photos and transcript page</h3>
-  <p class="text-muted">No photos in media.csv and no <code>audio-transcript/21_2026-11-30-audio.txt</code> for this meeting yet.</p>
+  <p class="text-muted mb-1">Create the Moodle wiki page with this name, then paste the text below into it. The transcript is included when <code>audio-transcript/21_2026-11-30-audio.txt</code> exists in the repo.</p>
+  <div class="input-group mb-3">
+    <input id="photos-text-page-name" type="text" class="form-control" readonly value="21_2026-11-30-photos-text">
+    <button type="button" class="btn btn-secondary" onclick="copyFrom('photos-text-page-name')">Copy</button>
+  </div>
+  <div class="mb-3">
+    <textarea id="photos-text-creole" class="form-control" rows="16" readonly>{{https://dl.dropboxusercontent.com/scl/fi/ruityjjtus8no0xm05570/21-1.jpg?rlkey=yltftinl3mme0gjhkzbe126no&amp;raw=1 | Mtg 21-1 photo }}
+**Caption 21-1:** //TODO: describe what is depicted//
+
+{{https://dl.dropboxusercontent.com/scl/fi/75hx5ba4s7ckbhysfq3e3/21-2.jpg?rlkey=dzer2we7zzwk8mqf6yqetyu1p&amp;raw=1 | Mtg 21-2 photo }}
+**Caption 21-2:** //TODO: describe what is depicted//
+
+----
+
+**Transcript**
+
+DH: Good morning.
+
+Okay, so the audio is recording.
+
+What are we doing today?
+
+30 days, September, April, June, and November. Has anyone used that in Monarch? Do you remember how many days there are in each month? Anyway, so it&#39;s the 30th last day. So we&#39;ll look at chapter nine.
+
+Then, uh… Talk about trying to.
+
+Playing the final survey. So some people have already applied to that. So thank you.
+
+So I found the version of the beer flake with spheres. It&#39;s… A 3D version of a… On, oh, snowflake curve. Filled with rain trace spheres. And I&#39;m sure there&#39;s an example of a teapot. Instead of a sphere using a teapot. in that recursive model, but. Gemini has not helped me with that. It gives me quite a detailed answer to say, well, there&#39;s nothing like that. Anyway, I&#39;ll keep looking.
+
+So I encourage you to… Any fair exam questions?
+
+So create some fair exam questions that would be a fair assessment of your learning this semester. So how many people have been writing exam questions in the wiki? So you don&#39;t have to be the wiki editors to… Add fair exam questions. You can add them. to the page that is topically the most. Relevant. And you can put your personal wiki page identifier beside the question.
+
+Why don&#39;t we go ahead and. To attendance.
+
+So here&#39;s a little video. Here&#39;s a little video.
+
+And here&#39;s… The ray traced version of it with more spheres in it.
+
+So I guess it&#39;s appropriate to show this image. We&#39;re talking about hierarchy and modeling. Because… You can see the model. is hierarchical. And it&#39;s also self-similar.
+
+And shiny. Any other adjectives you want to think about for this one?
+
+Anyway, so the link is there for this picture.
+
+Any questions or comments from the last day? I thought I was going to get some feedback about the fractals that I did. in class. Anyone want to share now? The door is closing as we speak.
+
+Okay, so let&#39;s… This is… Based on the figure. in chapter nine, the code in chapter nine. Actually, let me —. Go to that one first.
+
+Okay, so… This is the Facebook one is using. Edward Angel&#39;s own. Version then. And the one I&#39;ve done in the experimental code, I&#39;ve added an example where it&#39;s using 3JS as well. So in the shaders here, we have… Uniform matrices for model view and projection. So we&#39;re applying the transformation model view projection. transformation to our. Proteases. Passed in A position. And then we get —. The… Transform position here in GL position. And then we&#39;re doing. For the fragment shader we&#39;re doing. Red. Which seems to agree with what we saw there. And then let&#39;s look at figure.js. So we have vertices for. For a cube centered at, for a unit cube centered at the origin. So we&#39;re going… The vertices are 0.5 plus and minus in X, Y, and Z. And then here we&#39;re identifying the parts. by numbers. And then we&#39;re giving some parameters. So we take that. single cube. And then we trans, we&#39;re going to transform. And according to this. information here.
+
+So there are 11 angles here. Let&#39;s count them again. 1, 2, 3, 4, 5, 6, 7. 8, 9, 10, 11.
+
+So we have.
+
+A scale of four. function here. Great. So then we have a create node function. So the node is going to have a transformation, a transform. render and sibling and child. So we&#39;re having a. We&#39;re recording all the… information necessary to render it correctly. and also how it&#39;s linked to the siblings and children.
+
+So we&#39;re going to do an init node. and we&#39;re giving it the Id that we&#39;re. that we&#39;ve created earlier. Here we go from. Torso, head, head one. Head two. Left upper arm, left lower arm. Right upper arm, right lower arm. Left upper leg. Left lower leg. Right upper leg. Right lower leg.
+
+So we&#39;re doing the torso. We&#39;re doing a rotation. About the Y axis.
+
+Then we&#39;re creating the node story and figure. with the ID of the part that we&#39;ve. I&#39;ve created. And then we have the head. I believe the head is… So the three IDs. Or related. to tipping the head from side to side and forward and backward, and then spinning around.
+
+So left upper arm is next here. So you see the translation. Involves the torso width. and the upper arm width. So based on the parameters you set. We&#39;re… Putting things… in proportion to each other. So we&#39;re making the connections properly.
+
+Then we do the traverse of the model. And we declared a stack earlier. There&#39;s an array here.
+
+So render. Are these functions here? So we do the… We do the translation. And then we apply the model view matrix. Because it&#39;s the instance matrix. And then we apply. the scaling. to the instance matrix. And then we&#39;re drawing a triangle fan for this part of the. for this cube. Or formerly cube shape. Parallelopiped.
+
+So then in our render function for the scene. We traverse. Starting with… So torso ID.
+
+Anyway, so traverse. So we do a stack push for the model view matrix. So we&#39;re going to save the current one. And then we. Multiply. The current model view matrix with the transformation for that figures.
+
+And then we do the render. And then we traverse to the child. And then… We pop the matrix off the stack. So that we can apply it to the next. Sibling. So we do the chi the child, the children. First. And then when we&#39;re done the children, then we pop the matrix. off the stack, and then we move to the sibling. Does that make sense?
+
+Okay… Do you want to do attendance?
+
+So on the on the left is the. model from the code we just looked at. And on the right, it&#39;s… And put into an. into 3JS.
+
+So unfortunately, I can&#39;t. I have to do a bit of… Reworking so I can get the… View to change for the… The original figure in the textbook classic. Code.
+
+So the source code is in. Okay. The disk downloads directory.
+
+Okay, so this is just the HTML file.
+
+So here we have the setting up of the three. JS… So we&#39;re… Importing these things from the 3JS module. And then the orbit controls are a separate import. So the flatten is used to create. the data in float. Thirty-two. format without the decorations of the JavaScript array. So when we create a 3. 3 JS view we have. The renderer is set to be a WebGL renderer. Anti-aliasing is set to true. Set the size. And the clear color. And then we have a… A scene graph. We add a camera to that and we specify the camera position. And then we have controls for the camera, the orbit controls. And then we add to the scene some ambient light. And we had a son.
+
+Then we add… Agreed. We can see in the… Three.js version.
+
+So we add a cube here.
+
+So we&#39;re creating groups. of parts.
+
+And we put them together.
+
+So how has your experience with Three.js been in the lab?
+
+So here we have the idea of. The scene graph.
+
+So do you think… You should do more 3JS in the class.
+
+So here&#39;s another view of… Creating the models. So we start with the prototype object. In this illustration, it&#39;s a cylinder. But we were using a cube. Each appearance of the object in the model is an instance. So you have to scale orient position. So we have we created instance transformation.
+
+If we take the approach. It was illustrated in the figure. dot javascript javascript in the. Textbook. Code. So we can think of the symbols as… So we have one symbol and we&#39;re translating it. Scaling and rotating it. to position it into the larger model.
+
+So here&#39;s a car. Consider a model of the car with a chassis and four identical wheels. So that&#39;s two symbols we need. But we don&#39;t see the relationship. Between the. The wheels and the chassis. So we can… Determine the rate of forward motion. by the rotational speed of the wheels.
+
+So the car speeded.
+
+So we set up the car moving at a certain speed. By putting in the chassis and the wheels, right, front, left, front, right, rear, left, rear. But we don&#39;t see the relationship between. The parts. How could we… Get more information about the relationships. What kinds of additional information would you like. think is appropriate.
+
+How can we add more? Helpful information to describe the car. Right.
+
+About adding more pieces. It seems like there&#39;s a graph on the next slide here.
+
+So the graph is a set of nodes and edges. or links between the nodes. An edge represents a pair of nodes. It can be directed or undirected. The cycle in the graph is. A directed path that is a loop. This is a loop because we start. Here. Oh, dear. I missed the term. Wow. That&#39;s the loop in this graph. So… Ref… Then we have a particular graph called a tree. Every… Node, except the root has exactly one parent. We have multiple children. and the leaf nodes or terminal nodes have no children.
+
+Oh. What do we have so far? in our model with the chassis and the four wheels. How do we draw a graph for that?
+
+That&#39;s what everyone was thinking.
+
+DOTAG stands for Directed Acyclic Graph.
+
+Views are identical. And we&#39;re just specifying. The relationship, right front, right rear, left front, left rear.
+
+So if we model with the trees. So we need to decide what information to put in the nodes. And you have to put in the edges. The nodes can be what to draw. Both the pointers to the children. No, we have… The chassis at the root. And then we draw the four wheels. According to the left front. Left, rear. Right front, right rear positions.
+
+So we have. A robot arm example here.
+
+So… The pieces are… in their own coordinate systems.
+
+So we take… The pieces. in their own core systems, then we put them together into. an articulated model.
+
+So that&#39;s… A very similar example to the figure.
+
+So I will host one more thing. solicit your input about. But. What code we should review? What? concepts. You would like to see in code? Okay, so we&#39;ll… Do that on… Wednesday and Monday next week. Week. Thank you for today. See you on Wednesday.
+</textarea>
+    <button type="button" class="btn btn-secondary mt-2" onclick="copyFrom('photos-text-creole')">
+      Copy photos and transcript
+    </button>
+  </div>
 
   <nav class="d-flex justify-content-between align-items-center my-3">
   <a class="btn btn-outline-secondary btn-sm" href="/wiki/CS-315/202630/20_2026-11-25/">&larr; Prev: 20_2026-11-25</a>
