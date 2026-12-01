@@ -1,0 +1,734 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Two ways to cast a shadow: projective vs shadow map (WebGL2)</title>
+<style>
+  :root {
+    --bg: #f6f6f3; --card: #ffffff; --ink: #1d1f23; --muted: #5d6470; --line: #dcdcd5;
+    --accent: #1f6feb; --accent2: #c2410c; --good: #166534; --bad: #991b1b;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+         font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 1240px; margin: 0 auto; padding: 20px 16px 48px; }
+  h1 { font-size: 22px; margin: 0 0 2px; }
+  h2 { font-size: 16px; margin: 28px 0 8px; }
+  .sub { color: var(--muted); margin: 0 0 14px; }
+  .stage { position: relative; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: #000; }
+  canvas { display: block; width: 100%; aspect-ratio: 2 / 1; touch-action: none; cursor: grab; }
+  canvas:active { cursor: grabbing; }
+  .tag { position: absolute; top: 8px; max-width: 46%; padding: 5px 9px; border-radius: 6px;
+         background: rgba(255,255,255,.88); font-size: 13px; line-height: 1.3; pointer-events: none; }
+  .tag b { display: block; font-size: 14px; }
+  .tag span { color: var(--muted); }
+  .tag.left { left: 8px; }
+  .tag.right { left: calc(50% + 8px); }
+  .inset-label { position: absolute; font-size: 11px; color: #fff; text-shadow: 0 0 3px #000; pointer-events: none; display: none; }
+  .divider { position: absolute; left: 50%; top: 0; bottom: 0; width: 2px; background: #fff; opacity: .9; pointer-events: none; }
+  .hint { color: var(--muted); font-size: 12.5px; margin: 6px 2px 0; }
+  .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 10px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; }
+  .card h3 { margin: 0 0 4px; font-size: 13px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
+  table { border-collapse: collapse; width: 100%; font-size: 13.5px; }
+  td, th { padding: 4px 6px; border-top: 1px solid var(--line); text-align: left; vertical-align: top; }
+  tr:first-child td, tr:first-child th { border-top: 0; }
+  .stats td:last-child { text-align: right; font-variant-numeric: tabular-nums; }
+  .presets { display: flex; flex-wrap: wrap; gap: 6px; margin: 14px 0 6px; }
+  button.preset { font: inherit; font-size: 13px; padding: 5px 10px; border: 1px solid var(--line); border-radius: 999px;
+                  background: var(--card); color: var(--ink); cursor: pointer; }
+  button.preset:hover { border-color: var(--accent); }
+  button.preset.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+  #caption { min-height: 3em; background: #eef4ff; border: 1px solid #cfe0ff; border-radius: 8px; padding: 8px 12px; margin: 4px 0 12px; }
+  .controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; }
+  .row { display: grid; grid-template-columns: 1fr 1.1fr auto; gap: 8px; align-items: center; padding: 3px 0; font-size: 13.5px; }
+  .row.check { grid-template-columns: auto 1fr; }
+  .row output { min-width: 3.6em; text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .row input[type=range] { width: 100%; }
+  .row select { width: 100%; font: inherit; font-size: 13px; padding: 2px; }
+  .cmp th { width: 17%; font-weight: 600; }
+  .cmp td:nth-child(2) { width: 41%; }
+  .cmp thead th { border-bottom: 2px solid var(--line); }
+  .cmp thead th:nth-child(2) { color: var(--accent2); }
+  .cmp thead th:nth-child(3) { color: var(--accent); }
+  details { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; margin-top: 10px; }
+  details summary { cursor: pointer; font-weight: 600; }
+  details ul { margin: 8px 0 2px; padding-left: 20px; }
+  code { background: #eeeeea; padding: 0 4px; border-radius: 3px; font-size: 13px; }
+  #nogl { padding: 16px; background: #fee; border: 1px solid #f99; border-radius: 8px; }
+  @media (max-width: 760px) { .stats { grid-template-columns: 1fr; } .tag { font-size: 11px; max-width: 47%; } .tag span { display: none; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>Two ways to cast a shadow</h1>
+  <p class="sub">The textbook's <b>projective shadow</b> (<code>shadow.js</code>) and <b>shadow map</b> (<code>shadowMap.js</code>) running on the <em>same</em> scene, light and camera. Drag the picture to orbit.</p>
+
+  <div id="nogl" hidden>WebGL 2 isn't available in this browser.</div>
+
+  <div class="stage">
+    <canvas id="gl"></canvas>
+    <div class="divider"></div>
+    <div class="tag left"><b>Projective (planar) shadow</b><span>flatten the occluders onto the floor with one matrix</span></div>
+    <div class="tag right"><b>Shadow map</b><span>render depth from the light, compare per pixel</span></div>
+    <div id="insetLabel" class="inset-label">light's depth map</div>
+  </div>
+  <p class="hint">Same objects in both panels: a spinning cube, the book's red square and olive triangle, a tower, and a floor. The yellow block is the light.</p>
+
+  <div class="stats">
+    <section class="card"><h3>Projective: per-frame cost</h3><table id="statsL"></table></section>
+    <section class="card"><h3>Shadow map: per-frame cost</h3><table id="statsR"></table></section>
+  </div>
+
+  <h2>Things to try</h2>
+  <div class="presets" id="presets"></div>
+  <div id="caption"></div>
+
+  <div class="controls" id="controls"></div>
+
+  <h2>Side by side</h2>
+  <div class="card">
+  <table class="cmp">
+    <thead><tr><th></th><th>Projective shadow</th><th>Shadow map</th></tr></thead>
+    <tbody>
+      <tr><th>Idea</th><td>Squash each occluder onto a plane along rays from the light (a 4×4 matrix with <code>w</code> = distance term), draw it black.</td><td>Render the scene from the light storing depth; when drawing from the camera, a pixel is in shadow if something nearer the light was recorded.</td></tr>
+      <tr><th>Shadow receivers</th><td>One flat plane per matrix. Nothing else can show a shadow.</td><td>Any surface: floor, tower, the cube itself.</td></tr>
+      <tr><th>Self-shadowing</th><td>No. The cube can't shade its own faces; the triangle can't shade the cube.</td><td>Yes.</td></tr>
+      <tr><th>Extra work</th><td>Occluders drawn a second time, flattened. Cost scales with occluder triangles.</td><td>An extra render pass plus a texture. Cost scales with all geometry and with map size.</td></tr>
+      <tr><th>Typical artifacts</th><td>Z-fighting with the plane, double darkening where flattened triangles overlap, shadow spilling off the edge of the floor.</td><td>Acne, peter-panning (bias), blocky edges (resolution), banding (depth precision), nothing outside the light's frustum.</td></tr>
+      <tr><th>Edges</th><td>Perfectly sharp, resolution independent.</td><td>Aliased by texel size; PCF softens them.</td></tr>
+      <tr><th>Changes needed for…</th><td>Each extra receiver plane needs its own matrix and clipping.</td><td>Nothing in the scene code; tune bias and resolution.</td></tr>
+    </tbody>
+  </table>
+  </div>
+
+  <details>
+    <summary>Notes on the textbook code and what this page does differently</summary>
+    <ul>
+      <li><b>Depth precision.</b> <code>shadowMap.js</code> writes <code>gl_FragCoord.z</code> into an 8-bit RGBA texture, so depth has only 256 levels. The "8-bit RGBA colour" option reproduces that; the other formats use real depth textures.</li>
+      <li><b>Sampler name.</b> The JS sets <code>uniform1i(…, "texture", 0)</code> but the shader's sampler is <code>uTextureMap</code>. The lookup returns <code>null</code> and WebGL ignores it, so the code only works because samplers default to unit 0.</li>
+      <li><b>Per-frame allocation.</b> <code>render()</code> creates a new framebuffer and renderbuffer on every frame and never deletes them. Here the target is created once and rebuilt only when the size or format changes.</li>
+      <li><b>Attribute setup.</b> Both programs' attributes are set on the one default vertex array. It works only because both programs get the same locations and the buffers hold the same data. Here one VAO and fixed <code>layout(location=…)</code> are used.</li>
+      <li><b>Fixed bias.</b> The <code>+ 0.005</code> in the fragment shader is tuned to that one scene. Here bias, normal offset and PCF are adjustable.</li>
+      <li><b>The cube's <code>w = 1.2</code>.</b> The cube vertices have <code>w = 1.2</code>, which quietly shrinks it to 1/1.2 of its size. Here the cube is an ordinary size-0.8 box.</li>
+      <li><b>Projective shadows.</b> The original draws only the shadow, with no floor, so z-fighting, double darkening and spill never show. A floor makes them visible, and the stencil test and polygon offset are the standard cures. The matrix here is the general plane-and-light form, which reduces to the book's <code>m[3][1] = -1/light.y</code> for the plane <code>y = 0</code>.</li>
+    </ul>
+  </details>
+</main>
+
+<script>
+(() => {
+"use strict";
+
+/* ---------------------------------------------------------------- math */
+// Column-major 4x4 matrices in Float32Array(16): element (row r, col c) is m[c*4 + r].
+const M = {
+  ident() { return new Float32Array([1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1]); },
+  mul(a, b) {
+    const o = new Float32Array(16);
+    for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) {
+      let s = 0;
+      for (let k = 0; k < 4; k++) s += a[k*4 + r] * b[c*4 + k];
+      o[c*4 + r] = s;
+    }
+    return o;
+  },
+  translate(x, y, z) { const o = M.ident(); o[12] = x; o[13] = y; o[14] = z; return o; },
+  scale(s) { const o = M.ident(); o[0] = o[5] = o[10] = s; return o; },
+  rotX(d) { const a = d*Math.PI/180, c = Math.cos(a), s = Math.sin(a), o = M.ident(); o[5]=c; o[6]=s; o[9]=-s; o[10]=c; return o; },
+  rotY(d) { const a = d*Math.PI/180, c = Math.cos(a), s = Math.sin(a), o = M.ident(); o[0]=c; o[2]=-s; o[8]=s; o[10]=c; return o; },
+  rotZ(d) { const a = d*Math.PI/180, c = Math.cos(a), s = Math.sin(a), o = M.ident(); o[0]=c; o[1]=s; o[4]=-s; o[5]=c; return o; },
+  perspective(fovyDeg, aspect, n, f) {
+    const t = 1 / Math.tan(fovyDeg*Math.PI/360), o = new Float32Array(16);
+    o[0] = t/aspect; o[5] = t; o[10] = (f+n)/(n-f); o[11] = -1; o[14] = 2*f*n/(n-f);
+    return o;
+  },
+  lookAt(e, at, up) {
+    const sub = (a,b) => [a[0]-b[0], a[1]-b[1], a[2]-b[2]];
+    const cross = (a,b) => [a[1]*b[2]-a[2]*b[1], a[2]*b[0]-a[0]*b[2], a[0]*b[1]-a[1]*b[0]];
+    const norm = a => { const l = Math.hypot(a[0],a[1],a[2]); return [a[0]/l, a[1]/l, a[2]/l]; };
+    const dot = (a,b) => a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
+    const z = norm(sub(e, at)), x = norm(cross(up, z)), y = cross(z, x), o = M.ident();
+    o[0]=x[0]; o[4]=x[1]; o[8]=x[2];  o[12]=-dot(x,e);
+    o[1]=y[0]; o[5]=y[1]; o[9]=y[2];  o[13]=-dot(y,e);
+    o[2]=z[0]; o[6]=z[1]; o[10]=z[2]; o[14]=-dot(z,e);
+    return o;
+  },
+  // Planar projective shadow matrix for point light L=(x,y,z) and plane P=(a,b,c,d): a*x+b*y+c*z+d=0.
+  // S = (P.L) I - L P^T, with L homogeneous (w=1). For P=(0,1,0,0) this is the book's translate(L)*m*translate(-L).
+  shadow(L, P) {
+    const Lh = [L[0], L[1], L[2], 1];
+    const d = P[0]*Lh[0] + P[1]*Lh[1] + P[2]*Lh[2] + P[3]*Lh[3];
+    const o = new Float32Array(16);
+    for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) o[j*4 + i] = (i === j ? d : 0) - Lh[i]*P[j];
+    return o;
+  },
+  apply(m, p) { // transform point (x,y,z,1) and return [x,y,z,w]
+    const r = [0,0,0,0];
+    for (let i = 0; i < 4; i++) r[i] = m[i]*p[0] + m[4+i]*p[1] + m[8+i]*p[2] + m[12+i]*(p[3] === undefined ? 1 : p[3]);
+    return r;
+  }
+};
+
+/* ---------------------------------------------------------------- state */
+const DEFAULTS = {
+  lightAngle: 40, lightSpeed: 20, lightHeight: 4.0,
+  spin: true, axis: 1, smallFloor: false,
+  darkness: 0.55, stencil: true, lift: true,
+  res: 1024, fmt: "depth24", bias: 0.002, normalOffset: 1.0, pcf: 1, lightFov: 70,
+  showDepth: true, tint: false
+};
+const S = Object.assign({}, DEFAULTS, { theta: [0, 45, 0] });
+const LIGHT_RADIUS = 3.2, LIGHT_NEAR = 1.5, LIGHT_FAR = 10;
+const cam = { yaw: 25, pitch: 32, dist: 8.2, target: [0, 0.6, 0], fov: 40 };
+
+/* ---------------------------------------------------------------- GL setup */
+const canvas = document.getElementById("gl");
+const gl = canvas.getContext("webgl2", { antialias: true, stencil: true, alpha: false });
+if (!gl) { document.getElementById("nogl").hidden = false; return; }
+
+const SCENE_VS = `#version 300 es
+layout(location=0) in vec3 aPos;
+layout(location=1) in vec3 aNormal;
+layout(location=2) in vec3 aColor;
+uniform mat4 uModel;
+uniform mat4 uViewProj;
+out vec3 vWorld; out vec3 vNormal; out vec3 vColor;
+void main() {
+  vec4 w = uModel * vec4(aPos, 1.0);
+  vWorld = w.xyz; vNormal = mat3(uModel) * aNormal; vColor = aColor;
+  gl_Position = uViewProj * w;
+}`;
+
+const SCENE_FS = `#version 300 es
+precision highp float;
+precision highp sampler2D;
+in vec3 vWorld; in vec3 vNormal; in vec3 vColor;
+uniform vec3 uLightPos;
+uniform mat4 uLightVP;
+uniform sampler2D uShadowTex;
+uniform int uUseMap, uUnlit, uPCF, uTint;
+uniform float uChecker, uBias, uNormalOffset, uTexelWorld, uTexel, uDarkness;
+out vec4 fColor;
+
+// returns fraction of the filter footprint in shadow, or -1 if outside the light's frustum
+float shadowFactor(vec3 wpos, vec3 N) {
+  float dist = length(uLightPos - wpos);
+  vec3 p = wpos + N * (uNormalOffset * uTexelWorld * dist);
+  vec4 lp = uLightVP * vec4(p, 1.0);
+  if (lp.w <= 0.0) return -1.0;
+  vec3 sc = lp.xyz / lp.w * 0.5 + 0.5;
+  if (sc.x < 0.0 || sc.x > 1.0 || sc.y < 0.0 || sc.y > 1.0 || sc.z > 1.0) return -1.0;
+  float sum = 0.0;
+  for (int i = -uPCF; i <= uPCF; i++)
+    for (int j = -uPCF; j <= uPCF; j++) {
+      float d = texture(uShadowTex, sc.xy + vec2(float(i), float(j)) * uTexel).r;
+      sum += (sc.z - uBias > d) ? 1.0 : 0.0;
+    }
+  float n = float(2 * uPCF + 1);
+  return sum / (n * n);
+}
+
+void main() {
+  vec3 N = normalize(vNormal);
+  if (!gl_FrontFacing) N = -N;
+  vec3 col = vColor;
+  if (uChecker > 0.5) {
+    float c = mod(floor(vWorld.x) + floor(vWorld.z), 2.0);
+    col = mix(vec3(0.80), vec3(0.62), c);
+  }
+  if (uUnlit == 1) { fColor = vec4(col, 1.0); return; }
+  vec3 L = normalize(uLightPos - vWorld);
+  float diff = max(dot(N, L), 0.0);
+  vec3 c = col * (0.35 + 0.65 * diff);
+  if (uUseMap == 1) {
+    float s = (diff > 0.0) ? shadowFactor(vWorld, N) : 0.0;
+    if (s < 0.0) { if (uTint == 1) c = mix(c, vec3(0.9, 0.15, 0.15), 0.4); }
+    else c *= (1.0 - uDarkness * s);
+  }
+  fColor = vec4(c, 1.0);
+}`;
+
+const DEPTH_VS = `#version 300 es
+layout(location=0) in vec3 aPos;
+uniform mat4 uModel;
+uniform mat4 uLightVP;
+void main() { gl_Position = uLightVP * uModel * vec4(aPos, 1.0); }`;
+
+// Same idea as the book's first fragment shader: write fragment depth into the colour channels.
+// (When the target is a depth texture the colour write is simply discarded.)
+const DEPTH_FS = `#version 300 es
+precision highp float;
+out vec4 fColor;
+void main() { float z = gl_FragCoord.z; fColor = vec4(z, z, z, 1.0); }`;
+
+const FLAT_VS = `#version 300 es
+layout(location=0) in vec3 aPos;
+uniform mat4 uModel;
+uniform mat4 uShadow;
+uniform mat4 uViewProj;
+void main() { gl_Position = uViewProj * uShadow * uModel * vec4(aPos, 1.0); }`;
+
+const FLAT_FS = `#version 300 es
+precision highp float;
+uniform float uAlpha;
+out vec4 fColor;
+void main() { fColor = vec4(0.0, 0.0, 0.0, uAlpha); }`;
+
+const INSET_VS = `#version 300 es
+out vec2 vUV;
+void main() {
+  vec2 p = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2));
+  vUV = p; gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);
+}`;
+
+const INSET_FS = `#version 300 es
+precision highp float;
+precision highp sampler2D;
+in vec2 vUV;
+uniform sampler2D uTex;
+uniform float uNear, uFar;
+out vec4 fColor;
+void main() {
+  float z = texture(uTex, vUV).r;
+  float lin = (2.0 * uNear * uFar) / (uFar + uNear - (2.0 * z - 1.0) * (uFar - uNear));
+  float v = pow(clamp((lin - uNear) / (uFar - uNear), 0.0, 1.0), 0.6);
+  vec2 e = min(vUV, 1.0 - vUV);
+  if (min(e.x, e.y) < 0.012) { fColor = vec4(1.0); return; }
+  fColor = vec4(vec3(v), 1.0);
+}`;
+
+function buildProgram(name, vs, fs) {
+  const p = gl.createProgram();
+  for (const [type, src] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) {
+    const s = gl.createShader(type);
+    gl.shaderSource(s, src); gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(name + " shader: " + gl.getShaderInfoLog(s));
+    gl.attachShader(p, s);
+  }
+  gl.linkProgram(p);
+  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(name + " link: " + gl.getProgramInfoLog(p));
+  const u = {};
+  for (let i = 0, n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i < n; i++) {
+    const info = gl.getActiveUniform(p, i);
+    u[info.name] = gl.getUniformLocation(p, info.name);
+  }
+  return { p, u };
+}
+const progScene = buildProgram("scene", SCENE_VS, SCENE_FS);
+const progDepth = buildProgram("depth", DEPTH_VS, DEPTH_FS);
+const progFlat  = buildProgram("flat", FLAT_VS, FLAT_FS);
+const progInset = buildProgram("inset", INSET_VS, INSET_FS);
+
+/* ---------------------------------------------------------------- geometry */
+const verts = [];   // interleaved: pos(3) normal(3) colour(3)
+const objs = {};
+function tri(a, b, c, n, col) { for (const p of [a, b, c]) verts.push(p[0], p[1], p[2], n[0], n[1], n[2], col[0], col[1], col[2]); }
+function quad(a, b, c, d, n, col) { tri(a, b, c, n, col); tri(a, c, d, n, col); }
+function box(sx, sy, sz, cols) {
+  const x = sx/2, y = sy/2, z = sz/2;
+  quad([-x,-y, z],[ x,-y, z],[ x, y, z],[-x, y, z],[ 0, 0, 1], cols[0]);
+  quad([ x,-y,-z],[-x,-y,-z],[-x, y,-z],[ x, y,-z],[ 0, 0,-1], cols[1]);
+  quad([ x,-y, z],[ x,-y,-z],[ x, y,-z],[ x, y, z],[ 1, 0, 0], cols[2]);
+  quad([-x,-y,-z],[-x,-y, z],[-x, y, z],[-x, y,-z],[-1, 0, 0], cols[3]);
+  quad([-x, y, z],[ x, y, z],[ x, y,-z],[-x, y,-z],[ 0, 1, 0], cols[4]);
+  quad([-x,-y,-z],[ x,-y,-z],[ x,-y, z],[-x,-y, z],[ 0,-1, 0], cols[5]);
+}
+function add(name, fn) { const first = verts.length / 9; fn(); objs[name] = { first, count: verts.length / 9 - first }; }
+const same = (c) => [c, c, c, c, c, c];
+add("ground", () => quad([-1,0,1],[1,0,1],[1,0,-1],[-1,0,-1],[0,1,0],[0.8,0.8,0.8]));
+// the book's cube colours (red, yellow, green, blue, magenta, cyan)
+add("cube", () => box(1, 1, 1, [[1,0,0],[1,1,0],[0,1,0],[0,0,1],[1,0,1],[0,1,1]]));
+add("square", () => quad([-.5,0,.5],[.5,0,.5],[.5,0,-.5],[-.5,0,-.5],[0,1,0],[0.85,0.1,0.1]));      // shadow.js square
+add("tri", () => tri([0,.5,0],[-.5,-.5,0],[.5,-.5,0],[0,0,1],[0.5,0.5,0.0]));                       // shadowMap.js triangle
+add("tower", () => box(0.5, 1.1, 0.5, same([0.35, 0.5, 0.75])));
+add("marker", () => box(0.16, 0.16, 0.16, same([1.0, 0.9, 0.2])));
+
+const vao = gl.createVertexArray();
+gl.bindVertexArray(vao);
+const vbo = gl.createBuffer();
+gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
+gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(verts), gl.STATIC_DRAW);
+for (let i = 0; i < 3; i++) { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, 3, gl.FLOAT, false, 36, i * 12); }
+
+let dc = 0, tc = 0;
+function draw(o) { gl.drawArrays(gl.TRIANGLES, o.first, o.count); dc++; tc += o.count / 3; }
+
+/* ---------------------------------------------------------------- shadow-map target */
+let target = null;
+function bytesPerTexel(fmt) { return fmt === "rgba8" ? 8 : 4; } // rgba8: colour + 24-bit depth renderbuffer
+function ensureTarget() {
+  if (target && target.res === S.res && target.fmt === S.fmt) return;
+  if (target) {
+    gl.deleteTexture(target.tex); gl.deleteFramebuffer(target.fbo);
+    if (target.rb) gl.deleteRenderbuffer(target.rb);
+  }
+  const res = S.res, fmt = S.fmt;
+  const tex = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, tex);
+  if (fmt === "rgba8") gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, res, res, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+  else if (fmt === "depth24") gl.texImage2D(gl.TEXTURE_2D, 0, gl.DEPTH_COMPONENT24, res, res, 0, gl.DEPTH_COMPONENT, gl.UNSIGNED_INT, null);
+  else gl.texImage2D(gl.TEXTURE_2D, 0, gl.DEPTH_COMPONENT32F, res, res, 0, gl.DEPTH_COMPONENT, gl.FLOAT, null);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  const fbo = gl.createFramebuffer();
+  gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+  let rb = null;
+  if (fmt === "rgba8") {
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+    rb = gl.createRenderbuffer();
+    gl.bindRenderbuffer(gl.RENDERBUFFER, rb);
+    gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, res, res);
+    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, rb);
+    gl.bindRenderbuffer(gl.RENDERBUFFER, null);
+  } else {
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, tex, 0);
+    gl.drawBuffers([gl.NONE]);
+    gl.readBuffer(gl.NONE);
+  }
+  const status = gl.checkFramebufferStatus(gl.FRAMEBUFFER);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  if (status !== gl.FRAMEBUFFER_COMPLETE) console.error("Shadow framebuffer incomplete:", status);
+  target = { res, fmt, tex, fbo, rb, status };
+}
+
+/* ---------------------------------------------------------------- per-frame helpers */
+const CASTERS = ["cube", "square", "tri", "tower"];
+const RECEIVERS = ["ground", "cube", "square", "tri", "tower"];
+
+function lightPosition() {
+  const a = S.lightAngle * Math.PI / 180;
+  return [LIGHT_RADIUS * Math.cos(a), S.lightHeight, LIGHT_RADIUS * Math.sin(a)];
+}
+function sceneModels() {
+  const inst = M.mul(M.mul(M.rotX(S.theta[0]), M.rotY(S.theta[1])), M.rotZ(S.theta[2])); // the book's order
+  return {
+    ground: M.scale(S.smallFloor ? 1.6 : 3.2),
+    cube:   M.mul(M.translate(-0.8, 0.85, 0.1), M.mul(inst, M.scale(0.8))),
+    square: M.translate(0.8, 1.45, 0.0),
+    tri:    M.mul(M.translate(-0.8, 1.75, 0.1), M.mul(M.rotX(-80), M.scale(0.9))),
+    tower:  M.translate(1.6, 0.55, 0.9)
+  };
+}
+function cameraVP(aspect) {
+  const y = cam.yaw * Math.PI / 180, p = cam.pitch * Math.PI / 180, t = cam.target;
+  const eye = [t[0] + cam.dist * Math.cos(p) * Math.sin(y), t[1] + cam.dist * Math.sin(p), t[2] + cam.dist * Math.cos(p) * Math.cos(y)];
+  return M.mul(M.perspective(cam.fov, aspect, 0.1, 60), M.lookAt(eye, t, [0, 1, 0]));
+}
+
+function drawScene(vp, lp, lightVP, useMap, models) {
+  const u = progScene.u;
+  gl.useProgram(progScene.p);
+  gl.uniformMatrix4fv(u.uViewProj, false, vp);
+  gl.uniform3fv(u.uLightPos, lp);
+  gl.uniformMatrix4fv(u.uLightVP, false, lightVP);
+  gl.uniform1i(u.uUseMap, useMap ? 1 : 0);
+  gl.uniform1i(u.uUnlit, 0);
+  gl.uniform1i(u.uPCF, S.pcf);
+  gl.uniform1i(u.uTint, S.tint ? 1 : 0);
+  gl.uniform1f(u.uBias, S.bias);
+  gl.uniform1f(u.uNormalOffset, S.normalOffset);
+  gl.uniform1f(u.uTexel, 1 / S.res);
+  gl.uniform1f(u.uTexelWorld, 2 * Math.tan(S.lightFov * Math.PI / 360) / S.res);
+  gl.uniform1f(u.uDarkness, S.darkness);
+  if (useMap) {
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, target.tex);
+    gl.uniform1i(u.uShadowTex, 0);
+  }
+  for (const name of RECEIVERS) {
+    gl.uniformMatrix4fv(u.uModel, false, models[name]);
+    gl.uniform1f(u.uChecker, name === "ground" ? 1 : 0);
+    draw(objs[name]);
+  }
+}
+function drawMarker(vp, lp) {
+  const u = progScene.u;
+  gl.useProgram(progScene.p);
+  gl.uniformMatrix4fv(u.uViewProj, false, vp);
+  gl.uniform1i(u.uUnlit, 1);
+  gl.uniform1i(u.uUseMap, 0);
+  gl.uniform1f(u.uChecker, 0);
+  gl.uniformMatrix4fv(u.uModel, false, M.translate(lp[0], lp[1], lp[2]));
+  draw(objs.marker);
+}
+function drawProjectiveShadows(vp, lp, models) {
+  const u = progFlat.u;
+  gl.useProgram(progFlat.p);
+  gl.uniformMatrix4fv(u.uViewProj, false, vp);
+  gl.uniformMatrix4fv(u.uShadow, false, M.shadow(lp, [0, 1, 0, 0])); // plane y = 0
+  gl.uniform1f(u.uAlpha, S.darkness);
+  gl.enable(gl.BLEND);
+  gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+  if (S.stencil) {                       // pass only the first flattened fragment at each pixel
+    gl.enable(gl.STENCIL_TEST);
+    gl.stencilFunc(gl.EQUAL, 0, 0xff);
+    gl.stencilOp(gl.KEEP, gl.KEEP, gl.INCR);
+  }
+  if (S.lift) { gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(-2, -2); }
+  gl.depthMask(false);
+  for (const name of CASTERS) {
+    gl.uniformMatrix4fv(u.uModel, false, models[name]);
+    draw(objs[name]);
+  }
+  gl.depthMask(true);
+  gl.disable(gl.POLYGON_OFFSET_FILL);
+  gl.disable(gl.STENCIL_TEST);
+  gl.disable(gl.BLEND);
+}
+function drawInset(x, y, size) {
+  gl.viewport(x, y, size, size);
+  gl.scissor(x, y, size, size);
+  gl.disable(gl.DEPTH_TEST);
+  gl.useProgram(progInset.p);
+  gl.activeTexture(gl.TEXTURE0);
+  gl.bindTexture(gl.TEXTURE_2D, target.tex);
+  gl.uniform1i(progInset.u.uTex, 0);
+  gl.uniform1f(progInset.u.uNear, LIGHT_NEAR);
+  gl.uniform1f(progInset.u.uFar, LIGHT_FAR);
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
+  gl.enable(gl.DEPTH_TEST);
+}
+
+const stats = { L: {}, R: {} };
+function render() {
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const W = Math.round(canvas.clientWidth * dpr), H = Math.round(canvas.clientHeight * dpr);
+  if (canvas.width !== W || canvas.height !== H) { canvas.width = W; canvas.height = H; }
+  ensureTarget();
+
+  const lp = lightPosition();
+  const lightVP = M.mul(M.perspective(S.lightFov, 1, LIGHT_NEAR, LIGHT_FAR), M.lookAt(lp, [0, 0.6, 0], [0, 1, 0]));
+  const models = sceneModels();
+
+  // ---- pass 1 (shadow map only): depth from the light's point of view
+  dc = 0; tc = 0;
+  gl.disable(gl.SCISSOR_TEST);
+  gl.bindTexture(gl.TEXTURE_2D, null);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, target.fbo);
+  gl.viewport(0, 0, target.res, target.res);
+  gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.depthMask(true);
+  gl.clearColor(1, 1, 1, 1); gl.clearDepth(1);
+  gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  gl.useProgram(progDepth.p);
+  gl.uniformMatrix4fv(progDepth.u.uLightVP, false, lightVP);
+  for (const name of RECEIVERS) { gl.uniformMatrix4fv(progDepth.u.uModel, false, models[name]); draw(objs[name]); }
+  const depthDC = dc, depthTC = tc;
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+
+  // ---- passes from the camera, one half of the canvas each
+  gl.enable(gl.SCISSOR_TEST);
+  const pw = Math.floor(W / 2);
+  for (let pane = 0; pane < 2; pane++) {
+    const x = pane * pw;
+    gl.viewport(x, 0, pw, H);
+    gl.scissor(x, 0, pw, H);
+    gl.clearColor(0.62, 0.68, 0.74, 1);
+    gl.clearStencil(0); gl.stencilMask(0xff); gl.depthMask(true);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT | gl.STENCIL_BUFFER_BIT);
+    const vp = cameraVP(pw / H);
+    dc = 0; tc = 0;
+    if (pane === 0) {
+      drawScene(vp, lp, lightVP, false, models);
+      drawProjectiveShadows(vp, lp, models);
+      drawMarker(vp, lp);
+      stats.L = { dc, tc };
+    } else {
+      drawScene(vp, lp, lightVP, true, models);
+      drawMarker(vp, lp);
+      if (S.showDepth) {
+        const size = Math.round(pw * 0.3), m = Math.round(pw * 0.02);
+        drawInset(x + pw - size - m, H - size - m, size);
+      }
+      stats.R = { dc: dc + depthDC, tc: tc + depthTC };
+    }
+  }
+  gl.disable(gl.SCISSOR_TEST);
+
+  // inset caption position (CSS pixels)
+  const lab = document.getElementById("insetLabel");
+  if (S.showDepth) {
+    const paneCss = canvas.clientWidth / 2, sizeCss = paneCss * 0.3, mCss = paneCss * 0.02;
+    lab.style.display = "block";
+    lab.style.right = mCss + "px";
+    lab.style.top = (mCss + sizeCss + 3) + "px";
+  } else lab.style.display = "none";
+}
+
+/* ---------------------------------------------------------------- stats table */
+const fmtN = (n) => n.toLocaleString("en-US");
+function memText() {
+  const mb = S.res * S.res * bytesPerTexel(S.fmt) / (1024 * 1024);
+  return (mb < 10 ? mb.toFixed(2) : mb.toFixed(1)) + " MB (" + S.res + "², " + (S.fmt === "rgba8" ? "RGBA8 + depth" : S.fmt === "depth24" ? "D24" : "D32F") + ")";
+}
+function updateStats() {
+  const rows = (arr) => arr.map(([k, v]) => `<tr><td>${k}</td><td>${v}</td></tr>`).join("");
+  document.getElementById("statsL").innerHTML = rows([
+    ["Offscreen passes", "0"],
+    ["Geometry passes", "2 (scene + flattened occluders)"],
+    ["Draw calls", fmtN(stats.L.dc || 0)],
+    ["Triangles", fmtN(stats.L.tc || 0)],
+    ["Extra GPU memory", "none"],
+    ["Shadows can land on", "the floor only"]
+  ]);
+  document.getElementById("statsR").innerHTML = rows([
+    ["Offscreen passes", "1 (depth from the light)"],
+    ["Geometry passes", "2 (depth + scene)"],
+    ["Draw calls", fmtN(stats.R.dc || 0)],
+    ["Triangles", fmtN(stats.R.tc || 0)],
+    ["Extra GPU memory", memText()],
+    ["Shadows can land on", "any surface, including itself"]
+  ]);
+}
+
+/* ---------------------------------------------------------------- controls */
+const GROUPS = [
+  { title: "Scene and light (both panels)", items: [
+    { k: "lightSpeed", t: "range", l: "Light orbit speed", min: 0, max: 90, step: 1, f: v => v + "°/s" },
+    { k: "lightAngle", t: "range", l: "Light angle", min: 0, max: 360, step: 1, f: v => Math.round(v) + "°", user: () => { S.lightSpeed = 0; } },
+    { k: "lightHeight", t: "range", l: "Light height", min: 2.5, max: 6, step: 0.1, f: v => (+v).toFixed(1) },
+    { k: "spin", t: "check", l: "Spin the cube" },
+    { k: "axis", t: "select", l: "Spin axis", opts: [[0, "X"], [1, "Y"], [2, "Z"]], num: true },
+    { k: "smallFloor", t: "check", l: "Small floor (shows shadow spill)" }
+  ]},
+  { title: "Projective shadow (left)", items: [
+    { k: "darkness", t: "range", l: "Shadow darkness", min: 0, max: 1, step: 0.05, f: v => (+v).toFixed(2) },
+    { k: "stencil", t: "check", l: "Stencil: darken each pixel only once" },
+    { k: "lift", t: "check", l: "Polygon offset (stops z-fighting with floor)" }
+  ]},
+  { title: "Shadow map (right)", items: [
+    { k: "res", t: "select", l: "Map resolution", opts: [[128, "128²"], [256, "256²"], [512, "512²"], [1024, "1024² (textbook)"], [2048, "2048²"]], num: true },
+    { k: "fmt", t: "select", l: "Depth storage", opts: [["rgba8", "8-bit RGBA colour (textbook)"], ["depth24", "24-bit depth texture"], ["depth32f", "32-bit float depth"]] },
+    { k: "bias", t: "range", l: "Depth bias", min: 0, max: 0.02, step: 0.0005, f: v => (+v).toFixed(4) },
+    { k: "normalOffset", t: "range", l: "Normal offset (texels)", min: 0, max: 4, step: 0.1, f: v => (+v).toFixed(1) },
+    { k: "pcf", t: "select", l: "Edge filter (PCF)", opts: [[0, "off (textbook)"], [1, "3×3"], [2, "5×5"]], num: true },
+    { k: "lightFov", t: "range", l: "Light field of view", min: 40, max: 100, step: 1, f: v => v + "°" },
+    { k: "showDepth", t: "check", l: "Show the light's depth map" },
+    { k: "tint", t: "check", l: "Tint pixels outside the light's view" }
+  ]}
+];
+const widgets = {};
+function buildControls() {
+  const host = document.getElementById("controls");
+  for (const g of GROUPS) {
+    const card = document.createElement("section"); card.className = "card";
+    card.innerHTML = `<h3>${g.title}</h3>`;
+    for (const it of g.items) {
+      const row = document.createElement("div"); row.className = "row" + (it.t === "check" ? " check" : "");
+      const id = "c_" + it.k;
+      if (it.t === "range") {
+        row.innerHTML = `<label for="${id}">${it.l}</label><input id="${id}" type="range" min="${it.min}" max="${it.max}" step="${it.step}"><output></output>`;
+        const inp = row.querySelector("input"), out = row.querySelector("output");
+        inp.addEventListener("input", () => { S[it.k] = +inp.value; if (it.user) it.user(); syncUI(); clearPreset(); });
+        widgets[it.k] = { set: (v) => { inp.value = v; out.textContent = it.f(v); } };
+      } else if (it.t === "check") {
+        row.innerHTML = `<input id="${id}" type="checkbox"><label for="${id}">${it.l}</label>`;
+        const inp = row.querySelector("input");
+        inp.addEventListener("change", () => { S[it.k] = inp.checked; clearPreset(); });
+        widgets[it.k] = { set: (v) => { inp.checked = !!v; } };
+      } else {
+        row.innerHTML = `<label for="${id}">${it.l}</label><select id="${id}">${it.opts.map(o => `<option value="${o[0]}">${o[1]}</option>`).join("")}</select><span></span>`;
+        const sel = row.querySelector("select");
+        sel.addEventListener("change", () => { S[it.k] = it.num ? +sel.value : sel.value; clearPreset(); });
+        widgets[it.k] = { set: (v) => { sel.value = String(v); } };
+      }
+      card.appendChild(row);
+    }
+    host.appendChild(card);
+  }
+}
+function syncUI() { for (const k in widgets) widgets[k].set(S[k]); }
+
+/* ---------------------------------------------------------------- presets */
+const PRESETS = [
+  { name: "Reset", s: {}, keepMotion: true,
+    text: "Defaults: a soft, semi-transparent projective shadow on the left and a 24-bit shadow map with a little bias, normal offset and 3×3 filtering on the right." },
+  { name: "Textbook settings", s: { darkness: 1, res: 1024, fmt: "rgba8", bias: 0.005, normalOffset: 0, pcf: 0, lightAngle: 60, lightSpeed: 0 },
+    text: "Opaque black shadows, depth packed in an 8-bit RGBA texture, fixed 0.005 bias and no filtering, as in shadow.js and shadowMap.js. Notice what the left panel cannot show: the triangle's shadow never reaches the cube, and the cube casts nothing on the tower." },
+  { name: "Who can receive shadows?", s: { lightAngle: 215, lightSpeed: 0, spin: false },
+    text: "Left: shadows exist only on the floor, so the top of the tower looks fully lit. Right: the red square's shadow falls on the tower's top. Orbit the light (or set the angle near 40°) and the olive triangle shades the cube's top face in the same way." },
+  { name: "Shadow acne", s: { lightAngle: 215, lightSpeed: 0, spin: false, bias: 0, normalOffset: 0, pcf: 0, res: 512 },
+    text: "Bias 0: surfaces compare their depth against themselves, and rounding makes some texels think they are behind it. Stripes appear on the floor and on lit faces. Raise the bias or the normal offset until they vanish." },
+  { name: "Peter-panning", s: { lightAngle: 215, lightSpeed: 0, spin: false, bias: 0.02, normalOffset: 4, pcf: 0 },
+    text: "Too much bias cures acne but lets shadows detach from the objects that cast them: the tower and the cube look like they float. Bias is a trade-off the projective method never has." },
+  { name: "Low resolution", s: { lightAngle: 215, lightSpeed: 0, spin: false, res: 128, pcf: 0 },
+    text: "At 128² each texel covers several screen pixels, so shadow edges are blocky. The projective shadow on the left is exact at any zoom. Try 3×3 or 5×5 filtering to soften the blocks." },
+  { name: "8-bit depth precision", s: { lightAngle: 215, lightSpeed: 0, spin: false, fmt: "rgba8", bias: 0.001, normalOffset: 0, pcf: 0 },
+    text: "Only 256 depth levels fit in one 8-bit channel, which is coarser than this small bias, so lit surfaces speckle and streak with false self-shadowing. Switch the depth storage to 24-bit or 32-bit float and the same bias is clean." },
+  { name: "Double darkening and z-fighting", s: { lightAngle: 215, lightSpeed: 0, spin: false, stencil: false, lift: false, darkness: 0.6 },
+    text: "Left panel with the stencil and polygon offset switched off: overlapping flattened triangles blend more than once, so the shadow is blotchy, and the shadow polygons fight the floor for depth. Turn each option back on to see its cure." },
+  { name: "Shadow spill", s: { lightAngle: 215, lightSpeed: 0, spin: false, smallFloor: true },
+    text: "Shrink the floor and the projective shadow keeps going: it is just a flattened copy of the occluders, so it is drawn on the infinite plane even where there is no floor. A shadow map only darkens pixels that exist." },
+  { name: "Outside the light's view", s: { lightAngle: 215, lightSpeed: 0, spin: false, lightFov: 45, tint: true },
+    text: "A shadow map only knows about what the light can see. Pixels outside its field of view (tinted red) get no shadow at all. Widen the field of view and the cost is resolution, since the same texels spread over a larger area." }
+];
+let activePreset = -1;
+function clearPreset() { activePreset = -1; renderPresetButtons(); }
+function applyPreset(i) {
+  const p = PRESETS[i];
+  const keep = { lightAngle: S.lightAngle, lightSpeed: S.lightSpeed, spin: S.spin, axis: S.axis, theta: S.theta };
+  Object.assign(S, DEFAULTS, p.keepMotion ? keep : {}, p.s);
+  if (!p.keepMotion && !("spin" in p.s)) S.spin = DEFAULTS.spin;
+  syncUI();
+  activePreset = i;
+  document.getElementById("caption").textContent = p.text;
+  renderPresetButtons();
+}
+function renderPresetButtons() {
+  const host = document.getElementById("presets");
+  host.innerHTML = "";
+  PRESETS.forEach((p, i) => {
+    const b = document.createElement("button");
+    b.className = "preset" + (i === activePreset ? " active" : "");
+    b.textContent = p.name;
+    b.addEventListener("click", () => applyPreset(i));
+    host.appendChild(b);
+  });
+}
+
+/* ---------------------------------------------------------------- camera drag */
+let drag = null;
+canvas.addEventListener("pointerdown", (e) => { drag = { x: e.clientX, y: e.clientY }; canvas.setPointerCapture(e.pointerId); });
+canvas.addEventListener("pointermove", (e) => {
+  if (!drag) return;
+  cam.yaw -= (e.clientX - drag.x) * 0.4;
+  cam.pitch = Math.max(8, Math.min(80, cam.pitch + (e.clientY - drag.y) * 0.4));
+  drag = { x: e.clientX, y: e.clientY };
+});
+canvas.addEventListener("pointerup", () => { drag = null; });
+canvas.addEventListener("pointercancel", () => { drag = null; });
+canvas.addEventListener("wheel", (e) => { e.preventDefault(); cam.dist = Math.max(4, Math.min(14, cam.dist * (1 + Math.sign(e.deltaY) * 0.06))); }, { passive: false });
+
+/* ---------------------------------------------------------------- main loop */
+function step(dt) {
+  if (S.lightSpeed > 0) S.lightAngle = (S.lightAngle + S.lightSpeed * dt) % 360;
+  if (S.spin) S.theta[S.axis] = (S.theta[S.axis] + 45 * dt) % 360;
+}
+let last = performance.now(), statsT = 0, running = true;
+function frame(t) {
+  const dt = Math.min((t - last) / 1000, 0.1); last = t;
+  step(dt);
+  render();
+  if (S.lightSpeed > 0) widgets.lightAngle.set(S.lightAngle);
+  if (t - statsT > 300) { updateStats(); statsT = t; }
+  if (running) requestAnimationFrame(frame);
+}
+
+buildControls();
+renderPresetButtons();
+syncUI();
+document.getElementById("caption").textContent = PRESETS[0].text;
+activePreset = 0; renderPresetButtons();
+requestAnimationFrame(frame);
+
+// hooks for automated checks
+window.__sm = { S, M, cam, objs, render, updateStats, stats, applyPreset, PRESETS, syncUI,
+  get target() { return target; }, glError: () => gl.getError(), stop: () => { running = false; },
+  setCamera: (o) => Object.assign(cam, o), lightPosition };
+})();
+</script>
+</body>
+</html>
