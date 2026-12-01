@@ -1,14 +1,24 @@
-// main.mjs
-// Controller for a side-by-side comparison: a LEFT canvas with no antialiasing
-// (hard Bresenham) and a RIGHT canvas antialiased by a selectable method.
-// Both share one set of geometry (subdivisions, shape, endpoints, colour), so
-// any change updates the two canvases together.
+// main.js
+// Side-by-side comparison, driven by one shared line or circle:
+//
+//   LEFT  — Bresenham cells shaded by a selectable coverage method
+//           (None = hard on/off, Wu, or Supersampling). Context is never
+//           multisampled; all smoothing here is done by the algorithm.
+//
+//   RIGHT — the SAME hard Bresenham cells, rendered into a context whose
+//           `antialias` attribute you toggle (true/false). This isolates what
+//           context MSAA does to a cell rasterization: because the cells are
+//           axis-aligned squares with no sloped silhouette, the answer is
+//           "essentially nothing" — the point the pane is built to show.
+//
+// Both canvases print getContextAttributes().antialias so the granted value is
+// visible.
 import {
   bresenhamLine, bresenhamCircle,
   wuLine, wuCircle,
   supersampleLine, supersampleCircle,
-} from './raster.mjs';
-import { GridRenderer } from './renderer.mjs';
+} from './raster.js';
+import { GridRenderer } from './renderer.js';
 
 const CANVAS_CSS = 440;        // size of each canvas, CSS px
 const HANDLE_GRAB_PX = 16;     // pointer grab radius for a handle, CSS px
@@ -24,8 +34,6 @@ const hexToRgb = (hex) => {
 function init() {
   const dpr = window.devicePixelRatio || 1;
 
-  // One renderer per canvas. The right context requests hardware multisampling
-  // so the MSAA method's filled stroke gets smoothed; the left never does.
   function setupCanvas(id, antialias) {
     const canvas = document.getElementById(id);
     const gl = canvas.getContext('webgl2', { antialias });
@@ -40,55 +48,29 @@ function init() {
     return { canvas, gl, renderer };
   }
 
-  // The right context is multisampled ONLY for the MSAA method. MSAA applies to
-  // the whole backbuffer and can't be scoped per draw, so leaving it on for the
-  // coverage methods would stack a second AA technique (feathering cell edges,
-  // grid lines, overlay). Matching the context to the method keeps exactly one
-  // technique acting at a time. Switching across that boundary needs a fresh
-  // context, so we swap in a new canvas node (getContext ignores attributes on
-  // a context that already exists).
-  const left = setupCanvas('glLeft', false);
-  let right = null;
-  let rightAA = null;
-  let drag = null;   // active drag { side, id }; declared here so buildRight can reset it
-
-  function updateContextReadout() {
-    const la = left?.gl?.getContextAttributes().antialias;
-    const ra = right?.gl?.getContextAttributes().antialias;
-    const el = document.getElementById('ctxInfo');
-    if (el) el.textContent = `getContextAttributes().antialias — left: ${la} · right: ${ra}`;
-  }
-
-  function buildRight(antialias) {
-    const old = document.getElementById('glRight');
-    const fresh = old.cloneNode(false);   // copies attributes, drops the context
-    old.replaceWith(fresh);
-    right = setupCanvas('glRight', antialias);
-    rightAA = antialias;
-    drag = null;
-    if (right) attachPointer(right);
-    updateContextReadout();
-  }
-
-  buildRight(false);   // initial method is Wu -> no context MSAA
-  if (!left || !right) {
-    document.getElementById('hint').textContent = 'WebGL2 is not available in this browser.';
-    return;
-  }
-
   const state = {
     N: 24,
-    mode: 'line',                          // 'line' | 'circle'
+    mode: 'line',                 // 'line' | 'circle'
     fill: [0, 0, 0],
-    method: 'wu',                          // 'wu' | 'supersample' | 'msaa'
+    leftMethod: 'none',           // 'none' | 'wu' | 'supersample'
     samples: 4,
+    rightAA: true,                // context antialias on the right canvas
     showIdeal: false,
     line: { p0: [3, 3], p1: [20, 15] },
     circle: { center: [12, 12], radius: 8 },
     pending: null,
   };
 
-  // ---------------------------------------------------- geometry / coverage
+  const left = setupCanvas('glLeft', false);   // left context never multisamples
+  let right = null;                            // rebuilt when rightAA toggles
+  let drag = null;                             // active drag handle id
+
+  if (!left) {
+    document.getElementById('hint').textContent = 'WebGL2 is not available in this browser.';
+    return;
+  }
+
+  // ---------------------------------------------------------------- geometry
   function hardCells() {
     if (state.pending) return [state.pending];
     if (state.mode === 'line') {
@@ -101,56 +83,21 @@ function init() {
     return bresenhamCircle(center[0], center[1], radius);
   }
 
-  function aaCells() {
+  function leftCells() {
     if (state.pending) return [state.pending];
-    const line = state.line;
-    const circ = state.circle;
+    if (state.leftMethod === 'none') return hardCells();
     if (state.mode === 'line') {
-      if (!line) return [];
-      const { p0, p1 } = line;
-      return state.method === 'supersample'
+      if (!state.line) return [];
+      const { p0, p1 } = state.line;
+      return state.leftMethod === 'supersample'
         ? supersampleLine(p0[0], p0[1], p1[0], p1[1], state.samples)
         : wuLine(p0[0], p0[1], p1[0], p1[1]);
     }
-    if (!circ) return [];
-    const { center, radius } = circ;
-    return state.method === 'supersample'
+    if (!state.circle) return [];
+    const { center, radius } = state.circle;
+    return state.leftMethod === 'supersample'
       ? supersampleCircle(center[0], center[1], radius, state.samples)
       : wuCircle(center[0], center[1], radius);
-  }
-
-  // Filled 1-cell-wide stroke geometry for the hardware-MSAA method.
-  function strokeGeometry() {
-    if (state.pending) return null;
-    if (state.mode === 'line') {
-      if (!state.line) return null;
-      const [ax, ay] = cellCentre(state.line.p0);
-      const [bx, by] = cellCentre(state.line.p1);
-      let dx = bx - ax, dy = by - ay;
-      const len = Math.hypot(dx, dy) || 1;
-      const nx = (-dy / len) * 0.5;   // half of a 1-cell width
-      const ny = (dx / len) * 0.5;
-      return {
-        mode: 'triangles',
-        verts: [
-          ax + nx, ay + ny, bx + nx, by + ny, bx - nx, by - ny,
-          ax + nx, ay + ny, bx - nx, by - ny, ax - nx, ay - ny,
-        ],
-      };
-    }
-    if (!state.circle) return null;
-    const { center, radius } = state.circle;
-    const [ox, oy] = cellCentre(center);
-    const ro = radius + 0.5;
-    const ri = Math.max(0, radius - 0.5);
-    const segments = 180;
-    const verts = [];
-    for (let s = 0; s <= segments; s += 1) {
-      const t = (s / segments) * Math.PI * 2;
-      const c = Math.cos(t), sn = Math.sin(t);
-      verts.push(ox + ro * c, oy + ro * sn, ox + ri * c, oy + ri * sn);
-    }
-    return { mode: 'strip', verts };
   }
 
   function overlayGeometry() {
@@ -183,7 +130,7 @@ function init() {
     return h;
   }
 
-  // -------------------------------------------------------------- rendering
+  // ---------------------------------------------------------------- rendering
   function applyShared(r) {
     r.setResolution(state.N);
     r.setFillColor(state.fill);
@@ -200,45 +147,49 @@ function init() {
   }
 
   function refresh() {
-    // left: hard Bresenham, never a stroke
     applyShared(left.renderer);
-    left.renderer.setCells(hardCells());
-    left.renderer.clearStroke();
+    left.renderer.setCells(leftCells());
     left.renderer.render();
 
-    // right: selected method. 'msaa' and 'stroke' both draw the true shape as
-    // filled geometry (no cells); they differ only in whether the context is
-    // multisampled. 'wu' and 'supersample' shade cells by coverage.
-    applyShared(right.renderer);
-    const strokeMethod = state.method === 'msaa' || state.method === 'stroke';
-    if (strokeMethod) {
-      right.renderer.setCells([]);
-      const stroke = strokeGeometry();
-      if (stroke) right.renderer.setStroke(stroke.verts, stroke.mode);
-      else right.renderer.clearStroke();
-    } else {
-      right.renderer.setCells(aaCells());
-      right.renderer.clearStroke();
+    if (right) {
+      applyShared(right.renderer);
+      right.renderer.setCells(hardCells());   // right is always hard Bresenham
+      right.renderer.render();
     }
-    right.renderer.render();
-
     updateLabels();
   }
 
+  function updateContextReadout() {
+    const la = left?.gl?.getContextAttributes().antialias;
+    const ra = right?.gl?.getContextAttributes().antialias;
+    const el = document.getElementById('ctxInfo');
+    if (el) el.textContent = `getContextAttributes().antialias — left: ${la} · right: ${ra}`;
+  }
+
   function updateLabels() {
-    const captions = {
-      wu: 'Antialiased — Area coverage (Wu)',
-      supersample: 'Antialiased — Supersampling',
-      msaa: 'Antialiased — MSAA (hardware)',
-      stroke: 'Geometry, no antialiasing',
-    };
-    document.getElementById('rightLabel').textContent = captions[state.method];
+    const leftNames = { none: 'Bresenham (no AA)', wu: 'Bresenham + Wu', supersample: 'Bresenham + supersampling' };
+    document.getElementById('leftLabel').textContent = leftNames[state.leftMethod];
+    document.getElementById('rightLabel').textContent =
+      `Bresenham cells · context antialias: ${state.rightAA}`;
     document.getElementById('hint').textContent = state.pending
       ? (state.mode === 'line' ? 'Click the end point.' : 'Click a point on the circle to set the radius.')
       : 'Click a cell on either grid to place a shape, or drag the blue handles.';
   }
 
-  // ------------------------------------------------------------ interaction
+  // Right context must be recreated to change its `antialias` attribute, since
+  // getContext ignores attributes once a context exists. Swap in a fresh canvas
+  // node (which drops the old context), rebuild the renderer, re-wire pointers.
+  function buildRight(antialias) {
+    const old = document.getElementById('glRight');
+    const fresh = old.cloneNode(false);
+    old.replaceWith(fresh);
+    right = setupCanvas('glRight', antialias);
+    drag = null;
+    if (right) attachPointer(right);
+    updateContextReadout();
+  }
+
+  // ------------------------------------------------------------- interaction
   function pixelToCellF(canvas, evt) {
     const rect = canvas.getBoundingClientRect();
     const fx = (evt.clientX - rect.left) / rect.width;
@@ -285,7 +236,6 @@ function init() {
     }
   }
 
-  // Both canvases accept clicks and drags; they edit the shared geometry.
   function attachPointer(side) {
     const { canvas } = side;
     canvas.addEventListener('pointerdown', (e) => {
@@ -314,9 +264,9 @@ function init() {
       }
     });
   }
-  attachPointer(left);   // right is wired inside buildRight()
+  attachPointer(left);
 
-  // ---------------------------------------------------------------- UI wiring
+  // ------------------------------------------------------------------ UI wiring
   const subInput = document.getElementById('subdivisions');
   const subLabel = document.getElementById('subLabel');
   const colorInput = document.getElementById('fill');
@@ -324,13 +274,15 @@ function init() {
   const samplesInput = document.getElementById('samples');
   const samplesLabel = document.getElementById('samplesLabel');
   const samplesRow = document.getElementById('samplesRow');
+  const aaInput = document.getElementById('rightAA');
   const idealInput = document.getElementById('ideal');
   const clearButton = document.getElementById('clear');
   const modeInputs = [...document.querySelectorAll('input[name="mode"]')];
 
   function syncSamplesVisibility() {
-    samplesRow.style.opacity = state.method === 'supersample' ? '1' : '0.4';
-    samplesInput.disabled = state.method !== 'supersample';
+    const on = state.leftMethod === 'supersample';
+    samplesRow.style.opacity = on ? '1' : '0.4';
+    samplesInput.disabled = !on;
   }
 
   subInput.addEventListener('input', () => {
@@ -349,9 +301,7 @@ function init() {
   colorInput.addEventListener('input', () => { state.fill = hexToRgb(colorInput.value); refresh(); });
 
   methodInput.addEventListener('change', () => {
-    state.method = methodInput.value;
-    const wantAA = state.method === 'msaa';
-    if (wantAA !== rightAA) buildRight(wantAA);   // recreate context only when AA need changes
+    state.leftMethod = methodInput.value;
     syncSamplesVisibility();
     refresh();
   });
@@ -359,6 +309,12 @@ function init() {
   samplesInput.addEventListener('input', () => {
     state.samples = Number(samplesInput.value);
     samplesLabel.textContent = `${state.samples} × ${state.samples}`;
+    refresh();
+  });
+
+  aaInput.addEventListener('change', () => {
+    state.rightAA = aaInput.checked;
+    buildRight(state.rightAA);     // recreate the right context with the new attribute
     refresh();
   });
 
@@ -381,11 +337,13 @@ function init() {
   subInput.value = String(state.N);
   subLabel.textContent = `${state.N} × ${state.N}`;
   colorInput.value = '#000000';
-  methodInput.value = state.method;
+  methodInput.value = state.leftMethod;
   samplesInput.value = String(state.samples);
   samplesLabel.textContent = `${state.samples} × ${state.samples}`;
+  aaInput.checked = state.rightAA;
   idealInput.checked = state.showIdeal;
   syncSamplesVisibility();
+  buildRight(state.rightAA);   // creates the right canvas + first readout
   refresh();
 }
 

@@ -1,4 +1,4 @@
-// renderer.mjs
+// renderer.js
 // DOM-free WebGL2 renderer for a square grid of cells. One instance per
 // canvas/context. Dependency flows controller -> renderer only: this module
 // never touches `document` or `window`; it is handed a WebGL2 context.
@@ -35,8 +35,8 @@ void main() {
   fragColor = vec4(toSrgb3(outLin), 1.0);
 }`;
 
-// Shared by grid lines, the filled stroke (MSAA method), the overlay, and the
-// handles. gl_PointSize only matters for POINTS, so setting it is harmless.
+// Shared by grid lines, the ideal-shape overlay, and the handles.
+// gl_PointSize only matters for POINTS, so setting it is harmless.
 const LINE_VERT = `#version 300 es
 in vec2 aPos;      // grid-space position, 0 .. uGridSize
 uniform float uGridSize;
@@ -82,8 +82,6 @@ export class GridRenderer {
     this.gridSize = 1;
     this.cellCount = 0;
     this.gridLineVertexCount = 0;
-    this.strokeVertexCount = 0;
-    this.strokeMode = gl.TRIANGLES;
     this.overlayVertexCount = 0;
     this.overlayMode = gl.LINES;
     this.handleCount = 0;
@@ -135,11 +133,9 @@ export class GridRenderer {
     gl.vertexAttribDivisor(this.cellLoc.aAlpha, 1);
     gl.bindVertexArray(null);
 
-    // line-program geometry: grid, stroke, overlay, handles
+    // line-program geometry: grid, overlay, handles
     this.gridBuffer = gl.createBuffer();
     this.gridVAO = this._lineVAO(this.gridBuffer);
-    this.strokeBuffer = gl.createBuffer();
-    this.strokeVAO = this._lineVAO(this.strokeBuffer);
     this.overlayBuffer = gl.createBuffer();
     this.overlayVAO = this._lineVAO(this.overlayBuffer);
     this.handleBuffer = gl.createBuffer();
@@ -185,19 +181,6 @@ export class GridRenderer {
     this.cellCount = cells.length;
   }
 
-  // Filled geometry drawn in the fill colour (used for the hardware-MSAA
-  // method, where the context's own multisampling smooths its edges).
-  // vertices: flat grid-space [x,y,...]; mode: 'triangles' | 'strip'.
-  setStroke(vertices, mode) {
-    const gl = this.gl;
-    this.strokeMode = mode === 'strip' ? gl.TRIANGLE_STRIP : gl.TRIANGLES;
-    gl.bindBuffer(gl.ARRAY_BUFFER, this.strokeBuffer);
-    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(vertices), gl.DYNAMIC_DRAW);
-    this.strokeVertexCount = vertices.length / 2;
-  }
-
-  clearStroke() { this.strokeVertexCount = 0; }
-
   setFillColor(rgb) { this.fillColor = rgb; }
 
   setOverlay(vertices, mode) {
@@ -236,28 +219,19 @@ export class GridRenderer {
     gl.uniform1f(this.lineLoc.uGridSize, this.gridSize);
     gl.uniform1f(this.lineLoc.uPointSize, 1.0);
 
-    // 2. grid lines. Drawn AFTER the cells (so cell borders stay visible) but
-    // BEFORE the stroke (so the filled stroke reads as a clean band instead of
-    // being hatched by the grid).
+    // 2. grid lines
     gl.uniform3fv(this.lineLoc.uColor, this.gridColor);
     gl.bindVertexArray(this.gridVAO);
     gl.drawArrays(gl.LINES, 0, this.gridLineVertexCount);
 
-    // 3. filled stroke (the geometry methods: MSAA and aliased-geometry)
-    if (this.strokeVertexCount > 0) {
-      gl.uniform3fv(this.lineLoc.uColor, this.fillColor);
-      gl.bindVertexArray(this.strokeVAO);
-      gl.drawArrays(this.strokeMode, 0, this.strokeVertexCount);
-    }
-
-    // 4. ideal-shape overlay
+    // 3. ideal-shape overlay
     if (this.overlayVertexCount > 0) {
       gl.uniform3fv(this.lineLoc.uColor, this.overlayColor);
       gl.bindVertexArray(this.overlayVAO);
       gl.drawArrays(this.overlayMode, 0, this.overlayVertexCount);
     }
 
-    // 5. drag handles
+    // 4. drag handles
     if (this.handleCount > 0) {
       gl.uniform3fv(this.lineLoc.uColor, this.handleColor);
       gl.uniform1f(this.lineLoc.uPointSize, this.handleSize);

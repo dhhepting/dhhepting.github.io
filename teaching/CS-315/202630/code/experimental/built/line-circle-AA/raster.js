@@ -63,7 +63,7 @@ export function bresenhamCircle(cx, cy, r) {
 }
 
 // ---------------------------------------------------------------------------
-// AA method 1 — analytic coverage (Xiaolin Wu).
+// Coverage AA 1 — analytic (Xiaolin Wu).
 // Keeps the fractional magnitude Bresenham discards and splits intensity
 // between the two cells straddling the ideal shape.
 // ---------------------------------------------------------------------------
@@ -149,11 +149,10 @@ export function wuCircle(cx, cy, r) {
 }
 
 // ---------------------------------------------------------------------------
-// AA method 2 — supersampling (brute-force area coverage).
+// Coverage AA 2 — supersampling (brute-force area coverage).
 // Each cell is probed with a k x k grid of sub-samples; its coverage is the
 // fraction of sub-samples lying within a one-cell-wide band around the ideal
-// shape. This is the literal "percentage of the cell the stroke touches",
-// at O(cells * k^2) cost.
+// shape — the literal "percentage of the cell the stroke touches".
 // ---------------------------------------------------------------------------
 
 function pointSegmentDistance(px, py, ax, ay, bx, by) {
