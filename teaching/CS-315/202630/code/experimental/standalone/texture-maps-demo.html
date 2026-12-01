@@ -1,0 +1,1507 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>WebGL2 texture maps: bump, normal, parallax, displacement</title>
+  <style>
+:root { color-scheme: dark; --bg:#0e1013; --panel:#161922; --line:#272b38; --fg:#d9dde8; --dim:#8b92a5; --accent:#7aa2ff; }
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg); font: 13px/1.35 system-ui, -apple-system, "Segoe UI", sans-serif; }
+body { display: grid; grid-template-columns: 1fr 360px; }
+#stage { position: relative; min-width: 0; }
+#gl { width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; }
+#gl:active { cursor: grabbing; }
+#hud { position: absolute; left: 10px; bottom: 8px; color: var(--dim); font-size: 11.5px; pointer-events: none; text-shadow: 0 1px 2px #000; }
+#labels { position: absolute; inset: 8px 0 auto 0; display: flex; pointer-events: none; font-weight: 600; text-shadow: 0 1px 3px #000; }
+#labels span { flex: 1; text-align: center; }
+#error { position: absolute; inset: 20% 10%; padding: 16px; background: #3a1418; border: 1px solid #a33; white-space: pre-wrap; font: 12px monospace; overflow: auto; }
+#panel { background: var(--panel); border-left: 1px solid var(--line); overflow-y: auto; padding: 4px 0 24px; }
+details { border-bottom: 1px solid var(--line); padding: 2px 12px 8px; }
+summary { cursor: pointer; font-weight: 650; padding: 8px 0; color: #fff; }
+.row { display: grid; grid-template-columns: 112px 1fr 44px; align-items: center; gap: 8px; min-height: 24px; }
+.row.check { grid-template-columns: 112px 1fr; }
+.row label { color: var(--dim); }
+.row .val { text-align: right; font-variant-numeric: tabular-nums; color: var(--fg); }
+.row.inactive { opacity: 0.35; }
+input[type=range] { width: 100%; accent-color: var(--accent); margin: 0; }
+select, button { background: #202431; color: var(--fg); border: 1px solid var(--line); border-radius: 5px; padding: 3px 6px; font: inherit; }
+select { width: 100%; grid-column: 2 / 4; }
+button { cursor: pointer; }
+button:hover { border-color: var(--accent); }
+.note { color: var(--dim); font-size: 12px; margin: 4px 0 6px; min-height: 2.7em; }
+.thumbs { display: flex; gap: 6px; margin: 4px 0 6px; }
+.thumbs figure { margin: 0; flex: 1; }
+.thumbs canvas { width: 100%; aspect-ratio: 1; image-rendering: pixelated; border: 1px solid var(--line); display: block; background: #000; }
+.thumbs figcaption { color: var(--dim); font-size: 11px; text-align: center; }
+#diagram { width: 100%; height: 190px; display: block; background: #12141b; border: 1px solid var(--line); border-radius: 4px; }
+
+</style>
+</head>
+<body>
+  <main id="stage">
+    <canvas id="gl"></canvas>
+    <div id="labels"><span id="label-a"></span><span id="label-b"></span></div>
+    <div id="hud"><span id="fps"></span> &middot; drag = orbit &middot; wheel = zoom &middot; 1&ndash;9 = technique &middot; N normals &middot; W wire &middot; space = light</div>
+    <div id="error" hidden></div>
+  </main>
+  <aside id="panel"></aside>
+  <input id="file" type="file" accept="image/*" hidden>
+  <script>
+(() => {
+  // ../texture-maps-demo/gl-utils.mjs
+  function compile(gl, type, src, label) {
+    const sh = gl.createShader(type);
+    gl.shaderSource(sh, src);
+    gl.compileShader(sh);
+    if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) {
+      const log = gl.getShaderInfoLog(sh);
+      gl.deleteShader(sh);
+      throw new Error(`${label} failed to compile:
+${log}`);
+    }
+    return sh;
+  }
+  function createProgram(gl, vsSrc, fsSrc, name) {
+    const vs = compile(gl, gl.VERTEX_SHADER, vsSrc, `${name}.vert`);
+    const fs = compile(gl, gl.FRAGMENT_SHADER, fsSrc, `${name}.frag`);
+    const program = gl.createProgram();
+    gl.attachShader(program, vs);
+    gl.attachShader(program, fs);
+    gl.linkProgram(program);
+    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
+      throw new Error(`${name} failed to link:
+${gl.getProgramInfoLog(program)}`);
+    }
+    const uniforms = {};
+    const count = gl.getProgramParameter(program, gl.ACTIVE_UNIFORMS);
+    for (let i = 0; i < count; i++) {
+      const info = gl.getActiveUniform(program, i);
+      uniforms[info.name] = gl.getUniformLocation(program, info.name);
+    }
+    return { program, uniforms };
+  }
+  var u1i = (gl, p, n, v) => {
+    if (p.uniforms[n] != null) gl.uniform1i(p.uniforms[n], v);
+  };
+  var u1f = (gl, p, n, v) => {
+    if (p.uniforms[n] != null) gl.uniform1f(p.uniforms[n], v);
+  };
+  var u2f = (gl, p, n, a, b) => {
+    if (p.uniforms[n] != null) gl.uniform2f(p.uniforms[n], a, b);
+  };
+  var u3f = (gl, p, n, a, b, c) => {
+    if (p.uniforms[n] != null) gl.uniform3f(p.uniforms[n], a, b, c);
+  };
+  var um4 = (gl, p, n, m) => {
+    if (p.uniforms[n] != null) gl.uniformMatrix4fv(p.uniforms[n], false, m);
+  };
+
+  // ../texture-maps-demo/mat4.mjs
+  function perspective(fovy, aspect, near, far) {
+    const f = 1 / Math.tan(fovy / 2);
+    const m = new Float32Array(16);
+    m[0] = f / aspect;
+    m[5] = f;
+    m[10] = (far + near) / (near - far);
+    m[11] = -1;
+    m[14] = 2 * far * near / (near - far);
+    return m;
+  }
+  function lookAt(eye, center, up) {
+    const z = normalize(sub(eye, center));
+    const x = normalize(cross(up, z));
+    const y = cross(z, x);
+    const m = new Float32Array(16);
+    m[0] = x[0];
+    m[4] = x[1];
+    m[8] = x[2];
+    m[1] = y[0];
+    m[5] = y[1];
+    m[9] = y[2];
+    m[2] = z[0];
+    m[6] = z[1];
+    m[10] = z[2];
+    m[12] = -dot(x, eye);
+    m[13] = -dot(y, eye);
+    m[14] = -dot(z, eye);
+    m[15] = 1;
+    return m;
+  }
+  function multiply(a, b) {
+    const out = new Float32Array(16);
+    for (let c = 0; c < 4; c++) {
+      for (let r = 0; r < 4; r++) {
+        let s = 0;
+        for (let k = 0; k < 4; k++) s += a[k * 4 + r] * b[c * 4 + k];
+        out[c * 4 + r] = s;
+      }
+    }
+    return out;
+  }
+  var sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+  var dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  var cross = (a, b) => [
+    a[1] * b[2] - a[2] * b[1],
+    a[2] * b[0] - a[0] * b[2],
+    a[0] * b[1] - a[1] * b[0]
+  ];
+  function normalize(a) {
+    const l = Math.hypot(a[0], a[1], a[2]) || 1;
+    return [a[0] / l, a[1] / l, a[2] / l];
+  }
+
+  // ../texture-maps-demo/mesh.mjs
+  var TAU = Math.PI * 2;
+  var SURFACES = {
+    plane: {
+      label: "Plane",
+      Lu: 2,
+      Lv: 2,
+      eval(u, v) {
+        return { p: [2 * u - 1, 2 * v - 1, 0], pu: [2, 0, 0], pv: [0, 2, 0] };
+      }
+    },
+    sphere: {
+      label: "Sphere",
+      Lu: TAU * 0.95,
+      Lv: Math.PI * 0.95,
+      eval(u, v) {
+        const R = 0.95;
+        const vv = Math.min(Math.max(v, 5e-4), 0.9995);
+        const phi = -TAU * u;
+        const lat = (vv - 0.5) * Math.PI;
+        const cl = Math.cos(lat), sl = Math.sin(lat);
+        const cp = Math.cos(phi), sp = Math.sin(phi);
+        return {
+          p: [R * cl * cp, R * sl, R * cl * sp],
+          pu: [-TAU * R * cl * -sp, 0, -TAU * R * cl * cp],
+          pv: [Math.PI * R * -sl * cp, Math.PI * R * cl, Math.PI * R * -sl * sp]
+        };
+      }
+    },
+    torus: {
+      label: "Torus",
+      Lu: TAU * 0.62,
+      Lv: TAU * 0.34,
+      eval(u, v) {
+        const R = 0.62, r = 0.34;
+        const phi = -TAU * u, psi = TAU * v;
+        const cp = Math.cos(phi), sp = Math.sin(phi);
+        const cs = Math.cos(psi), ss = Math.sin(psi);
+        const rad = R + r * cs;
+        return {
+          p: [rad * cp, r * ss, rad * sp],
+          pu: [-TAU * rad * -sp, 0, -TAU * rad * cp],
+          pv: [TAU * r * -ss * cp, TAU * r * cs, TAU * r * -ss * sp]
+        };
+      }
+    }
+  };
+  function surfaceTiling(name, tiles) {
+    const s = SURFACES[name];
+    const vCount = tiles;
+    const uCount = Math.max(1, Math.round(tiles * s.Lu / s.Lv));
+    return { uCount, vCount, tileWorld: s.Lv / vCount };
+  }
+  function frame(s, u, v) {
+    const { p, pu, pv } = s.eval(u, v);
+    const n = unit(crossp(pu, pv));
+    const t0 = unit(pu);
+    const d = n[0] * t0[0] + n[1] * t0[1] + n[2] * t0[2];
+    const t = unit([t0[0] - n[0] * d, t0[1] - n[1] * d, t0[2] - n[2] * d]);
+    return [...p, ...n, ...t, u, v];
+  }
+  var unit = (a) => {
+    const l = Math.hypot(a[0], a[1], a[2]) || 1;
+    return [a[0] / l, a[1] / l, a[2] / l];
+  };
+  var crossp = (a, b) => [
+    a[1] * b[2] - a[2] * b[1],
+    a[2] * b[0] - a[0] * b[2],
+    a[0] * b[1] - a[1] * b[0]
+  ];
+  function buildMesh(name, nu, nv = nu) {
+    const s = SURFACES[name];
+    const row = nu + 1;
+    const vertices = new Float32Array(row * (nv + 1) * 11);
+    for (let j = 0; j <= nv; j++) {
+      for (let i = 0; i <= nu; i++) {
+        vertices.set(frame(s, i / nu, j / nv), (j * row + i) * 11);
+      }
+    }
+    const tri = new Uint32Array(nu * nv * 6);
+    let k = 0;
+    for (let j = 0; j < nv; j++) {
+      for (let i = 0; i < nu; i++) {
+        const a = j * row + i, b = a + 1, c = a + row, d = c + 1;
+        tri[k++] = a;
+        tri[k++] = b;
+        tri[k++] = c;
+        tri[k++] = b;
+        tri[k++] = d;
+        tri[k++] = c;
+      }
+    }
+    const lines = [];
+    for (let j = 0; j <= nv; j++) {
+      for (let i = 0; i <= nu; i++) {
+        const a = j * row + i;
+        if (i < nu) lines.push(a, a + 1);
+        if (j < nv) lines.push(a, a + row);
+        if (i < nu && j < nv) lines.push(a + 1, a + row);
+      }
+    }
+    return { vertices, triangles: tri, lines: new Uint32Array(lines) };
+  }
+  function buildSamplePoints(name, n) {
+    const s = SURFACES[name];
+    const out = new Float32Array(n * n * 11);
+    for (let j = 0; j < n; j++) {
+      for (let i = 0; i < n; i++) {
+        out.set(frame(s, (i + 0.5) / n, (j + 0.5) / n), (j * n + i) * 11);
+      }
+    }
+    return out;
+  }
+
+  // ../texture-maps-demo/renderer.mjs
+  var STRIDE = 11 * 4;
+  var TextureDemoRenderer = class {
+    constructor(gl, sources) {
+      this.gl = gl;
+      this.surface = createProgram(gl, sources.surfaceVert, sources.surfaceFrag, "surface");
+      this.normals = createProgram(gl, sources.normalsVert, sources.normalsFrag, "normals");
+      this.emptyVao = gl.createVertexArray();
+      this.textures = {
+        height: gl.createTexture(),
+        normal: gl.createTexture(),
+        albedo: gl.createTexture()
+      };
+      this.texSize = 0;
+      this.mesh = null;
+      this.samples = null;
+      this.linear = true;
+      this.timeMs = 0;
+      gl.enable(gl.DEPTH_TEST);
+      gl.depthFunc(gl.LEQUAL);
+      gl.enable(gl.CULL_FACE);
+      gl.clearColor(0.055, 0.06, 0.075, 1);
+    }
+    // ---- textures -------------------------------------------------------------
+    setHeight(N, data) {
+      const gl = this.gl;
+      this.texSize = N;
+      gl.bindTexture(gl.TEXTURE_2D, this.textures.height);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.R16F, N, N, 0, gl.RED, gl.FLOAT, data);
+      this._wrap(this.textures.height);
+      this._filter(this.textures.height, false);
+    }
+    setNormals(N, rgba) {
+      const gl = this.gl;
+      gl.bindTexture(gl.TEXTURE_2D, this.textures.normal);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, N, N, 0, gl.RGBA, gl.UNSIGNED_BYTE, rgba);
+      this._wrap(this.textures.normal);
+      gl.generateMipmap(gl.TEXTURE_2D);
+      this._filter(this.textures.normal, true);
+    }
+    setAlbedo(N, rgba) {
+      const gl = this.gl;
+      gl.bindTexture(gl.TEXTURE_2D, this.textures.albedo);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, N, N, 0, gl.RGBA, gl.UNSIGNED_BYTE, rgba);
+      this._wrap(this.textures.albedo);
+      gl.generateMipmap(gl.TEXTURE_2D);
+      this._filter(this.textures.albedo, true);
+    }
+    setLinearFiltering(linear) {
+      this.linear = linear;
+      this._filter(this.textures.height, false);
+      this._filter(this.textures.normal, true);
+      this._filter(this.textures.albedo, true);
+    }
+    _wrap(tex) {
+      const gl = this.gl;
+      gl.bindTexture(gl.TEXTURE_2D, tex);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
+    }
+    _filter(tex, mipmapped) {
+      const gl = this.gl;
+      gl.bindTexture(gl.TEXTURE_2D, tex);
+      const mag = this.linear ? gl.LINEAR : gl.NEAREST;
+      const min = mipmapped ? this.linear ? gl.LINEAR_MIPMAP_LINEAR : gl.NEAREST_MIPMAP_NEAREST : mag;
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, mag);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, min);
+    }
+    // ---- geometry -------------------------------------------------------------
+    setSurface(name, res, sampleCount) {
+      const gl = this.gl;
+      this.surfaceName = name;
+      if (this.mesh) {
+        gl.deleteBuffer(this.mesh.vbo);
+        gl.deleteBuffer(this.mesh.ibo);
+        gl.deleteBuffer(this.mesh.lbo);
+        gl.deleteVertexArray(this.mesh.vao);
+        gl.deleteVertexArray(this.mesh.lvao);
+      }
+      const m = buildMesh(name, res, res);
+      const vbo = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
+      gl.bufferData(gl.ARRAY_BUFFER, m.vertices, gl.STATIC_DRAW);
+      const mk = (indices) => {
+        const vao = gl.createVertexArray();
+        gl.bindVertexArray(vao);
+        gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
+        this._attribs(0);
+        const ibo = gl.createBuffer();
+        gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ibo);
+        gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, indices, gl.STATIC_DRAW);
+        gl.bindVertexArray(null);
+        return { vao, ibo };
+      };
+      const tri = mk(m.triangles), lin = mk(m.lines);
+      this.mesh = {
+        vbo,
+        vao: tri.vao,
+        ibo: tri.ibo,
+        lvao: lin.vao,
+        lbo: lin.ibo,
+        triCount: m.triangles.length,
+        lineCount: m.lines.length
+      };
+      this.setSampleCount(sampleCount);
+    }
+    setSampleCount(n) {
+      const gl = this.gl;
+      if (this.samples) {
+        gl.deleteBuffer(this.samples.vbo);
+        gl.deleteVertexArray(this.samples.vao);
+      }
+      const vbo = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
+      gl.bufferData(gl.ARRAY_BUFFER, buildSamplePoints(this.surfaceName, n), gl.STATIC_DRAW);
+      const vao = gl.createVertexArray();
+      gl.bindVertexArray(vao);
+      this._attribs(1);
+      gl.bindVertexArray(null);
+      this.samples = { vbo, vao, count: n * n };
+    }
+    _attribs(divisor) {
+      const gl = this.gl;
+      const spec = [[0, 3, 0], [1, 3, 12], [2, 3, 24], [3, 2, 36]];
+      for (const [loc, size, off] of spec) {
+        gl.enableVertexAttribArray(loc);
+        gl.vertexAttribPointer(loc, size, gl.FLOAT, false, STRIDE, off);
+        gl.vertexAttribDivisor(loc, divisor);
+      }
+    }
+    // ---- drawing --------------------------------------------------------------
+    lightPosition(p, timeSec) {
+      const swing = p.animate ? 55 * Math.sin(timeSec * 0.8) : 0;
+      const a = (p.lightAngle + swing) * Math.PI / 180;
+      const e = p.lightElev * Math.PI / 180;
+      const d = p.lightDist;
+      return [d * Math.cos(a) * Math.cos(e), d * Math.sin(e), d * Math.sin(a) * Math.cos(e)];
+    }
+    cameraPosition(cam2) {
+      const cp = Math.cos(cam2.pitch);
+      return [cam2.dist * cp * Math.sin(cam2.yaw), cam2.dist * Math.sin(cam2.pitch), cam2.dist * cp * Math.cos(cam2.yaw)];
+    }
+    render(p, cam2, timeSec) {
+      const gl = this.gl;
+      const W = gl.drawingBufferWidth, H = gl.drawingBufferHeight;
+      gl.disable(gl.SCISSOR_TEST);
+      gl.viewport(0, 0, W, H);
+      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+      gl.enable(gl.SCISSOR_TEST);
+      if (p.split) {
+        const half = Math.floor(W / 2);
+        this._drawView(p, p.mode, cam2, timeSec, 0, 0, half, H);
+        this._drawView(p, p.modeB, cam2, timeSec, half, 0, W - half, H);
+      } else {
+        this._drawView(p, p.mode, cam2, timeSec, 0, 0, W, H);
+      }
+      gl.disable(gl.SCISSOR_TEST);
+    }
+    _drawView(p, mode, cam2, timeSec, x, y, w, h) {
+      const gl = this.gl;
+      gl.viewport(x, y, w, h);
+      gl.scissor(x, y, w, h);
+      const eye = this.cameraPosition(cam2);
+      const viewProj = multiply(perspective(0.9, w / h, 0.05, 50), lookAt(eye, [0, 0, 0], [0, 1, 0]));
+      const light = this.lightPosition(p, timeSec);
+      const til = surfaceTiling(this.surfaceName, p.tiles);
+      const displace = mode === 8 ? 1 : 0;
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, this.textures.height);
+      gl.activeTexture(gl.TEXTURE1);
+      gl.bindTexture(gl.TEXTURE_2D, this.textures.normal);
+      gl.activeTexture(gl.TEXTURE2);
+      gl.bindTexture(gl.TEXTURE_2D, this.textures.albedo);
+      const s = this.surface;
+      gl.useProgram(s.program);
+      um4(gl, s, "uViewProj", viewProj);
+      u1i(gl, s, "uHeight", 0);
+      u1i(gl, s, "uNormalMap", 1);
+      u1i(gl, s, "uAlbedo", 2);
+      u3f(gl, s, "uCamPos", ...eye);
+      u3f(gl, s, "uLightPos", ...light);
+      u1i(gl, s, "uMode", mode);
+      u1i(gl, s, "uView", p.view);
+      u1i(gl, s, "uAlbedoMode", p.albedoMode);
+      u1i(gl, s, "uOffsetLimit", p.offsetLimit ? 1 : 0);
+      u1i(gl, s, "uSelfShadow", p.selfShadow ? 1 : 0);
+      u1i(gl, s, "uDispNormals", p.dispNormals);
+      u1i(gl, s, "uDiscard", p.discardEdges ? 1 : 0);
+      u1i(gl, s, "uMinLayers", p.minLayers);
+      u1i(gl, s, "uMaxLayers", Math.max(p.maxLayers, p.minLayers));
+      u1i(gl, s, "uBinarySteps", p.binarySteps);
+      u1i(gl, s, "uDisplace", displace);
+      u1i(gl, s, "uWire", 0);
+      u1f(gl, s, "uHeightScale", p.heightScale);
+      u1f(gl, s, "uTileWorld", til.tileWorld);
+      u1f(gl, s, "uBump", p.bump);
+      u1f(gl, s, "uShininess", p.shininess);
+      u1f(gl, s, "uSpecular", p.specular);
+      u1f(gl, s, "uAmbient", p.ambient);
+      u1f(gl, s, "uTexel", 1 / this.texSize);
+      u2f(gl, s, "uTiling", til.uCount, til.vCount);
+      gl.enable(gl.POLYGON_OFFSET_FILL);
+      gl.polygonOffset(1, 1);
+      gl.bindVertexArray(this.mesh.vao);
+      gl.drawElements(gl.TRIANGLES, this.mesh.triCount, gl.UNSIGNED_INT, 0);
+      gl.disable(gl.POLYGON_OFFSET_FILL);
+      if (p.wireframe) {
+        u1i(gl, s, "uWire", 1);
+        gl.bindVertexArray(this.mesh.lvao);
+        gl.drawElements(gl.LINES, this.mesh.lineCount, gl.UNSIGNED_INT, 0);
+      }
+      const n = this.normals;
+      gl.useProgram(n.program);
+      um4(gl, n, "uViewProj", viewProj);
+      u1i(gl, n, "uHeight", 0);
+      u1i(gl, n, "uNormalMap", 1);
+      u2f(gl, n, "uTiling", til.uCount, til.vCount);
+      u1f(gl, n, "uHeightScale", p.heightScale);
+      u1f(gl, n, "uLen", p.normalLength);
+      u1i(gl, n, "uDisplace", displace);
+      const perturb = mode === 0 || mode === 8 && p.dispNormals !== 2 ? 0 : 1;
+      u1i(gl, n, "uPerturb", perturb);
+      gl.bindVertexArray(this.samples.vao);
+      if (p.showNormals) {
+        u1i(gl, n, "uKind", 0);
+        gl.drawArraysInstanced(gl.LINES, 0, 2, this.samples.count);
+      }
+      if (p.showGeoNormals) {
+        u1i(gl, n, "uKind", 1);
+        gl.drawArraysInstanced(gl.LINES, 0, 2, this.samples.count);
+      }
+      gl.bindVertexArray(this.emptyVao);
+      u1i(gl, n, "uKind", 2);
+      u3f(gl, n, "uMarker", ...light);
+      gl.drawArrays(gl.POINTS, 0, 1);
+      gl.bindVertexArray(null);
+    }
+  };
+
+  // ../texture-maps-demo/shaders/surface.vert
+  var surface_default = "#version 300 es\n// Surface vertex shader: builds the tangent frame (T,B,N) and, in displacement\n// mode, moves each vertex along its normal by the height texture.\nlayout(location = 0) in vec3 aPos;\nlayout(location = 1) in vec3 aNormal;\nlayout(location = 2) in vec3 aTangent;\nlayout(location = 3) in vec2 aUV;\n\nuniform mat4 uViewProj;\nuniform sampler2D uHeight;\nuniform vec2 uTiling;        // number of texture tiles in (u, v)\nuniform float uHeightScale;  // world-space depth of the relief\nuniform int uDisplace;       // 1 = true geometric displacement\n\nout vec3 vPos;\nout vec3 vN;\nout vec3 vT;\nout vec3 vB;\nout vec2 vUV;\n\nvoid main() {\n  vec3 N = normalize(aNormal);\n  vec3 T = normalize(aTangent - N * dot(N, aTangent));\n  vec3 B = cross(N, T);\n  vec2 uv = aUV * uTiling;\n  vec3 p = aPos;\n  // Convention shared by every technique: h = 1 is the polygon surface and\n  // lower texels recede *into* the surface (depth = 1 - h).\n  if (uDisplace == 1) {\n    p += N * (textureLod(uHeight, uv, 0.0).r - 1.0) * uHeightScale;\n  }\n  vPos = p;\n  vN = N;\n  vT = T;\n  vB = B;\n  vUV = uv;\n  gl_Position = uViewProj * vec4(p, 1.0);\n}\n";
+
+  // ../texture-maps-demo/shaders/surface.frag
+  var surface_default2 = `#version 300 es
+precision highp float;
+precision highp int;
+
+in vec3 vPos;
+in vec3 vN;
+in vec3 vT;
+in vec3 vB;
+in vec2 vUV;
+out vec4 outColor;
+
+uniform sampler2D uHeight;     // R16F height field, 1 = top surface
+uniform sampler2D uNormalMap;  // RGBA8 tangent-space normals (baked on the CPU)
+uniform sampler2D uAlbedo;     // RGBA8 colour
+
+uniform vec3 uCamPos;
+uniform vec3 uLightPos;
+
+uniform int uMode;
+uniform int uView;
+uniform int uAlbedoMode;
+uniform int uOffsetLimit;
+uniform int uSelfShadow;
+uniform int uDispNormals;
+uniform int uWire;
+uniform int uDiscard;
+uniform int uMinLayers;
+uniform int uMaxLayers;
+uniform int uBinarySteps;
+
+uniform float uHeightScale;
+uniform float uTileWorld;   // world length of one texture tile
+uniform float uBump;        // multiplier on the physically-derived slope
+uniform float uShininess;
+uniform float uSpecular;
+uniform float uAmbient;
+uniform float uTexel;       // 1 / texture resolution (in tile units)
+uniform vec2 uTiling;
+
+const int M_FLAT = 0;
+const int M_BUMP_DERIV = 1;
+const int M_BUMP_FD = 2;
+const int M_NORMALMAP = 3;
+const int M_PARALLAX = 4;
+const int M_STEEP = 5;
+const int M_POM = 6;
+const int M_RELIEF = 7;
+const int M_DISP = 8;
+
+float H(vec2 uv) { return textureLod(uHeight, uv, 0.0).r; }
+float D(vec2 uv) { return 1.0 - H(uv); }  // depth below the top surface, 0..1
+
+// ---------------------------------------------------------------------------
+// Ray marching through the height field in tangent space.
+//   mode 5 : steep parallax  (linear search, take first sample below surface)
+//   mode 6 : POM             (linear search + linear interpolation of last pair)
+//   mode 7 : relief mapping  (linear search + binary search refinement)
+// The ray enters at uv0 and travels toward -Vt.xy while descending.
+// S converts "full relief depth" into uv units.
+// ---------------------------------------------------------------------------
+void march(vec2 uv0, vec3 Vt, float S, int mode,
+           out vec2 hitUV, out float hitD, out int steps) {
+  float fn = mix(float(uMaxLayers), float(uMinLayers), abs(Vt.z));
+  int n = int(max(fn, 1.0));
+  float layerD = 1.0 / float(n);
+  vec2 dUV = -Vt.xy / max(Vt.z, 0.02) * S * layerD;
+
+  vec2 cuv = uv0;
+  float cd = 0.0;
+  float sd = D(cuv);
+  vec2 puv = cuv;
+  float pd = cd;
+  float psd = sd;
+  steps = 0;
+  for (int i = 0; i < 256; i++) {
+    if (i >= n || cd >= sd) break;
+    puv = cuv; pd = cd; psd = sd;
+    cuv += dUV;
+    cd += layerD;
+    sd = D(cuv);
+    steps++;
+  }
+
+  if (mode == M_STEEP) {
+    hitUV = cuv; hitD = cd;
+  } else if (mode == M_POM) {
+    float a0 = pd - psd;   // <= 0 : ray above surface
+    float a1 = cd - sd;    // >= 0 : ray below surface
+    float den = a0 - a1;
+    float t = (abs(den) < 1e-6) ? 1.0 : clamp(a0 / den, 0.0, 1.0);
+    hitUV = mix(puv, cuv, t);
+    hitD = mix(pd, cd, t);
+  } else {
+    vec2 lo = puv; vec2 hi = cuv;
+    float dlo = pd; float dhi = cd;
+    for (int i = 0; i < 16; i++) {
+      if (i >= uBinarySteps) break;
+      vec2 mid = 0.5 * (lo + hi);
+      float dm = 0.5 * (dlo + dhi);
+      if (dm >= D(mid)) { hi = mid; dhi = dm; } else { lo = mid; dlo = dm; }
+    }
+    hitUV = 0.5 * (lo + hi);
+    hitD = 0.5 * (dlo + dhi);
+  }
+}
+
+// Soft self-shadow: march from the hit point toward the light, accumulate how
+// far the height field pokes above the light ray.
+float selfShadow(vec2 uv, float depth, vec3 Lt, float S) {
+  if (Lt.z <= 0.0) return 0.0;
+  const int NS = 32;
+  float stepD = depth / float(NS);
+  vec2 stepUV = Lt.xy / Lt.z * S * stepD;
+  float occ = 0.0;
+  vec2 cuv = uv;
+  float cd = depth;
+  for (int i = 0; i < NS; i++) {
+    cuv += stepUV;
+    cd -= stepD;
+    occ = max(occ, cd - D(cuv));
+  }
+  return 1.0 - clamp(occ * 8.0, 0.0, 1.0);
+}
+
+vec3 heat(float t) {
+  t = clamp(t, 0.0, 1.0);
+  return vec3(smoothstep(0.35, 0.8, t), 1.0 - abs(t - 0.5) * 2.0, 1.0 - smoothstep(0.1, 0.6, t));
+}
+
+void main() {
+  if (uWire == 1) { outColor = vec4(0.95, 0.95, 0.95, 1.0); return; }
+
+  vec3 Ng = normalize(vN);
+  vec3 T = normalize(vT - Ng * dot(vT, Ng));
+  vec3 B = cross(Ng, T);
+  vec3 V = normalize(uCamPos - vPos);
+  vec3 L = normalize(uLightPos - vPos);
+  vec3 Vt = vec3(dot(V, T), dot(V, B), dot(V, Ng));
+  vec3 Lt = vec3(dot(L, T), dot(L, B), dot(L, Ng));
+
+  // Screen-space derivatives of the *un-shifted* uv, for mip selection later.
+  vec2 dx = dFdx(vUV);
+  vec2 dy = dFdy(vUV);
+
+  float S = uHeightScale / uTileWorld;  // full relief depth expressed in uv units
+
+  vec2 uv = vUV;
+  float hitD = D(uv);
+  int steps = 0;
+
+  if (uMode == M_PARALLAX) {
+    // Classic parallax mapping: one height lookup, shift uv along the view dir.
+    vec2 off = (uOffsetLimit == 1) ? Vt.xy : Vt.xy / max(Vt.z, 0.02);
+    uv = vUV - off * hitD * S;
+    steps = 1;
+  } else if (uMode >= M_STEEP && uMode <= M_RELIEF) {
+    march(vUV, Vt, S, uMode, uv, hitD, steps);
+  }
+
+  if (uDiscard == 1 && (uv.x < 0.0 || uv.y < 0.0 || uv.x > uTiling.x || uv.y > uTiling.y)) discard;
+
+  // ----- choose the shading normal ------------------------------------------
+  vec3 n = Ng;
+  if (uMode == M_BUMP_DERIV) {
+    // Mikkelsen's bump mapping: no tangents needed, uses screen-space derivatives
+    // of position and of the bump height.
+    vec3 sx = dFdx(vPos);
+    vec3 sy = dFdy(vPos);
+    vec3 r1 = cross(sy, Ng);
+    vec3 r2 = cross(Ng, sx);
+    float det = dot(sx, r1);
+    float hw = uBump * uHeightScale * H(vUV);
+    float dbs = dFdx(hw);
+    float dbt = dFdy(hw);
+    if (abs(det) > 1e-20) {
+      vec3 grad = sign(det) * (dbs * r1 + dbt * r2);
+      n = normalize(abs(det) * Ng - grad);
+    }
+  } else if (uMode == M_BUMP_FD) {
+    // Blinn's bump mapping: central differences of the height field.
+    float e = uTexel;
+    float k = uBump * uHeightScale / uTileWorld;
+    float dhdu = (H(vUV + vec2(e, 0.0)) - H(vUV - vec2(e, 0.0))) / (2.0 * e);
+    float dhdv = (H(vUV + vec2(0.0, e)) - H(vUV - vec2(0.0, e))) / (2.0 * e);
+    vec3 nt = normalize(vec3(-k * dhdu, -k * dhdv, 1.0));
+    n = normalize(T * nt.x + B * nt.y + Ng * nt.z);
+  } else if (uMode == M_DISP) {
+    if (uDispNormals == 0) {
+      n = normalize(cross(dFdx(vPos), dFdy(vPos)));   // true (faceted) geometry
+      if (dot(n, Ng) < 0.0) n = -n;
+    } else if (uDispNormals == 1) {
+      n = Ng;                                          // interpolated, un-displaced
+    } else {
+      vec3 nt = normalize(textureGrad(uNormalMap, vUV, dx, dy).xyz * 2.0 - 1.0);
+      n = normalize(T * nt.x + B * nt.y + Ng * nt.z);
+    }
+  } else if (uMode != M_FLAT) {
+    vec3 nt = normalize(textureGrad(uNormalMap, uv, dx, dy).xyz * 2.0 - 1.0);
+    n = normalize(T * nt.x + B * nt.y + Ng * nt.z);
+  }
+
+  // ----- albedo ----------------------------------------------------------------
+  vec3 alb;
+  if (uAlbedoMode == 0) {
+    alb = pow(textureGrad(uAlbedo, uv, dx, dy).rgb, vec3(2.2));
+  } else if (uAlbedoMode == 1) {
+    vec2 c = floor(uv * 4.0);
+    alb = mix(vec3(0.06), vec3(0.85), mod(c.x + c.y, 2.0));
+  } else {
+    alb = vec3(0.7);
+  }
+
+  // ----- lighting (Blinn-Phong) --------------------------------------------
+  float sh = 1.0;
+  if (uSelfShadow == 1 && uMode >= M_PARALLAX && uMode <= M_RELIEF) {
+    sh = selfShadow(uv, hitD, Lt, S);
+  }
+  float ndl = max(dot(n, L), 0.0);
+  float geo = smoothstep(0.0, 0.15, dot(Ng, L));  // no light leaking from behind
+  float dist = length(uLightPos - vPos);
+  float att = 2.0 / (1.0 + 0.08 * dist * dist);
+  vec3 Hh = normalize(L + V);
+  float spec = pow(max(dot(n, Hh), 0.0), uShininess) * step(0.0, ndl);
+  float lit = sh * geo * att;
+
+  vec3 col;
+  if (uView == 0) {
+    col = alb * (uAmbient + ndl * lit) + vec3(uSpecular * spec * lit);
+    col = pow(col, vec3(1.0 / 2.2));
+  } else if (uView == 1) {
+    col = n * 0.5 + 0.5;
+  } else if (uView == 2) {
+    col = vec3(dot(n, T), dot(n, B), dot(n, Ng)) * 0.5 + 0.5;
+  } else if (uView == 3) {
+    col = vec3(H(uv));
+  } else if (uView == 4) {
+    col = pow(alb, vec3(1.0 / 2.2));
+  } else if (uView == 5) {
+    col = pow(vec3(uAmbient + ndl * lit) + spec * uSpecular * lit, vec3(1.0 / 2.2));
+  } else if (uView == 6) {
+    col = heat(length(uv - vUV) / max(S, 1e-3) * 1.5);
+  } else {
+    col = heat(float(steps) / float(max(uMaxLayers, 1)));
+  }
+  outColor = vec4(col, 1.0);
+}
+`;
+
+  // ../texture-maps-demo/shaders/normals.vert
+  var normals_default = "#version 300 es\n// Draws normal vectors as line segments (instanced, 2 vertices per instance)\n// and, with uKind == 2, a single point marking the light.\nlayout(location = 0) in vec3 aPos;\nlayout(location = 1) in vec3 aNormal;\nlayout(location = 2) in vec3 aTangent;\nlayout(location = 3) in vec2 aUV;\n\nuniform mat4 uViewProj;\nuniform sampler2D uHeight;\nuniform sampler2D uNormalMap;\nuniform vec2 uTiling;\nuniform float uHeightScale;\nuniform float uLen;\nuniform int uKind;      // 0 = shading (perturbed) normal, 1 = geometric normal, 2 = light marker\nuniform int uDisplace;  // 1 if the surface itself is displaced\nuniform int uPerturb;   // 1 if the shading normal comes from the normal map\nuniform vec3 uMarker;\n\nout vec3 vCol;\n\nvoid main() {\n  if (uKind == 2) {\n    gl_Position = uViewProj * vec4(uMarker, 1.0);\n    gl_PointSize = 12.0;\n    vCol = vec3(1.0, 0.95, 0.5);\n    return;\n  }\n  vec3 N = normalize(aNormal);\n  vec3 T = normalize(aTangent - N * dot(N, aTangent));\n  vec3 B = cross(N, T);\n  vec2 uv = aUV * uTiling;\n  vec3 p = aPos;\n  if (uDisplace == 1) p += N * (textureLod(uHeight, uv, 0.0).r - 1.0) * uHeightScale;\n  vec3 n = N;\n  if (uKind == 0 && uPerturb == 1) {\n    vec3 t = textureLod(uNormalMap, uv, 0.0).xyz * 2.0 - 1.0;\n    n = normalize(T * t.x + B * t.y + N * t.z);\n  }\n  p += n * uLen * float(gl_VertexID & 1);\n  gl_Position = uViewProj * vec4(p, 1.0);\n  vCol = (uKind == 0) ? vec3(1.0, 0.85, 0.15) : vec3(0.2, 0.9, 1.0);\n}\n";
+
+  // ../texture-maps-demo/shaders/normals.frag
+  var normals_default2 = "#version 300 es\nprecision highp float;\nin vec3 vCol;\nout vec4 outColor;\nvoid main() { outColor = vec4(vCol, 1.0); }\n";
+
+  // stub:inline-shaders
+  async function loadShaderSources() {
+    return { surfaceVert: surface_default, surfaceFrag: surface_default2, normalsVert: normals_default, normalsFrag: normals_default2 };
+  }
+
+  // ../texture-maps-demo/texture-sources.mjs
+  var SOURCES = {
+    bricks: { label: "Bricks", detail: "Brick rows", min: 4, max: 16, def: 8 },
+    rocks: { label: "Rocks (ridged noise)", detail: "Base frequency", min: 2, max: 8, def: 4 },
+    waves: { label: "Waves", detail: "Wave count", min: 1, max: 6, def: 3 },
+    domes: { label: "Domes", detail: "Domes per tile", min: 2, max: 12, def: 6 },
+    text: { label: "Text (canvas)", detail: "Blur (px)", min: 0, max: 12, def: 3 },
+    image: { label: "Image (luminance)", detail: "Blur (px)", min: 0, max: 12, def: 1 }
+  };
+  function hash2(x, y, s) {
+    let h = Math.imul(x, 374761393) + Math.imul(y, 668265263) + Math.imul(s, 1442695041) | 0;
+    h = Math.imul(h ^ h >>> 13, 1274126177);
+    h ^= h >>> 16;
+    return (h >>> 0) / 4294967296;
+  }
+  var quintic = (t) => t * t * t * (t * (t * 6 - 15) + 10);
+  function vnoise(u, v, f, seed) {
+    const x = u * f, y = v * f;
+    const x0 = Math.floor(x), y0 = Math.floor(y);
+    const sx = quintic(x - x0), sy = quintic(y - y0);
+    const w = (i) => (i % f + f) % f;
+    const a = hash2(w(x0), w(y0), seed), b = hash2(w(x0 + 1), w(y0), seed);
+    const c = hash2(w(x0), w(y0 + 1), seed), d = hash2(w(x0 + 1), w(y0 + 1), seed);
+    return a + (b - a) * sx + (c - a) * sy + (a - b - c + d) * sx * sy;
+  }
+  function fbm(u, v, base, octaves, seed) {
+    let sum = 0, amp = 0.5, f = base;
+    for (let o = 0; o < octaves; o++, f *= 2, amp *= 0.5) sum += amp * vnoise(u, v, f, seed + o);
+    return sum / (1 - Math.pow(0.5, octaves));
+  }
+  var smooth = (a, b, x) => {
+    const t = Math.min(Math.max((x - a) / (b - a), 0), 1);
+    return t * t * (3 - 2 * t);
+  };
+  function normalize01(h) {
+    let lo = Infinity, hi = -Infinity;
+    for (const x of h) {
+      if (x < lo) lo = x;
+      if (x > hi) hi = x;
+    }
+    const k = hi > lo ? 1 / (hi - lo) : 1;
+    for (let i = 0; i < h.length; i++) h[i] = (h[i] - lo) * k;
+    return h;
+  }
+  function generateProcedural(kind, N, detail, seed = 1) {
+    const h = new Float32Array(N * N);
+    for (let j = 0; j < N; j++) {
+      const v = (j + 0.5) / N;
+      for (let i = 0; i < N; i++) {
+        const u = (i + 0.5) / N;
+        let val = 0;
+        switch (kind) {
+          case "bricks": {
+            const rows = detail;
+            const cols = Math.max(1, Math.round(rows / 2));
+            const row = Math.floor(v * rows);
+            const fy = v * rows - row;
+            const fx = ((u * cols + row % 2 * 0.5) % 1 + 1) % 1;
+            const d = Math.min(Math.min(fx, 1 - fx) / cols, Math.min(fy, 1 - fy) / rows);
+            const mortar = 0.5 / rows * 0.18, bevel = 0.5 / rows * 0.35;
+            const grain = 0.95 + 0.05 * fbm(u, v, 16, 3, seed);
+            val = (0.04 + 0.96 * smooth(mortar, mortar + bevel, d)) * grain;
+            break;
+          }
+          case "rocks": {
+            const n = fbm(u, v, detail, 5, seed);
+            val = Math.pow(1 - Math.abs(2 * n - 1), 2.2);
+            break;
+          }
+          case "waves": {
+            const f = detail;
+            val = 0.5 + 0.28 * Math.sin(Math.PI * 2 * (f * u + 0.6 * Math.sin(Math.PI * 2 * v))) + 0.22 * Math.sin(Math.PI * 2 * (Math.ceil(f * 1.3) * v + 0.4 * Math.sin(Math.PI * 2 * u)));
+            break;
+          }
+          case "domes": {
+            const k = detail;
+            const cx = u * k % 1 - 0.5, cy = v * k % 1 - 0.5;
+            const r = Math.hypot(cx, cy) / 0.42;
+            val = r < 1 ? Math.sqrt(1 - r * r) : 0;
+            break;
+          }
+          default:
+            val = 0;
+        }
+        h[j * N + i] = val;
+      }
+    }
+    return normalize01(h);
+  }
+  function blurLuminance(canvas2, N, blur, flipV = true) {
+    const c = document.createElement("canvas");
+    c.width = c.height = N;
+    const g = c.getContext("2d", { willReadFrequently: true });
+    if (blur > 0 && "filter" in g) g.filter = `blur(${blur * N / 512}px)`;
+    g.drawImage(canvas2, 0, 0, N, N);
+    const px = g.getImageData(0, 0, N, N).data;
+    const h = new Float32Array(N * N);
+    for (let y = 0; y < N; y++) {
+      const j = flipV ? N - 1 - y : y;
+      for (let x = 0; x < N; x++) {
+        const k = (y * N + x) * 4;
+        h[j * N + x] = (0.2126 * px[k] + 0.7152 * px[k + 1] + 0.0722 * px[k + 2]) / 255;
+      }
+    }
+    return h;
+  }
+  function canvasRGBA(canvas2, N) {
+    const c = document.createElement("canvas");
+    c.width = c.height = N;
+    const g = c.getContext("2d", { willReadFrequently: true });
+    g.drawImage(canvas2, 0, 0, N, N);
+    const px = g.getImageData(0, 0, N, N).data;
+    const out = new Uint8Array(N * N * 4);
+    for (let y = 0; y < N; y++) {
+      out.set(px.subarray(y * N * 4, (y + 1) * N * 4), (N - 1 - y) * N * 4);
+    }
+    return out;
+  }
+  function generateText(N, blur) {
+    const c = document.createElement("canvas");
+    c.width = c.height = N;
+    const g = c.getContext("2d");
+    g.fillStyle = "#000";
+    g.fillRect(0, 0, N, N);
+    g.fillStyle = "#fff";
+    g.textAlign = "center";
+    g.textBaseline = "middle";
+    g.font = `900 ${Math.round(N * 0.21)}px "Arial Black", Impact, sans-serif`;
+    g.fillText("WebGL2", N / 2, N * 0.38);
+    g.fillText("BUMPS", N / 2, N * 0.62);
+    return { canvas: c, height: normalize01(blurLuminance(c, N, blur)) };
+  }
+  function generateFromImage(img, N, blur) {
+    return { canvas: img, height: normalize01(blurLuminance(img, N, blur)), rgba: canvasRGBA(img, N) };
+  }
+  var PALETTES = {
+    bricks: [[0.6, 0.58, 0.54], [0.66, 0.27, 0.17]],
+    rocks: [[0.16, 0.13, 0.11], [0.68, 0.63, 0.55]],
+    waves: [[0.04, 0.17, 0.36], [0.62, 0.86, 0.95]],
+    domes: [[0.3, 0.12, 0.08], [0.95, 0.68, 0.32]],
+    text: [[0.07, 0.09, 0.18], [0.98, 0.8, 0.28]],
+    image: [[0.2, 0.2, 0.2], [0.9, 0.9, 0.9]]
+  };
+  function makeAlbedo(kind, h, N, seed = 1) {
+    const [c0, c1] = PALETTES[kind];
+    const out = new Uint8Array(N * N * 4);
+    for (let j = 0; j < N; j++) {
+      for (let i = 0; i < N; i++) {
+        const x = h[j * N + i];
+        let t = kind === "bricks" ? smooth(0.3, 0.6, x) : x;
+        let mottle = 1;
+        if (kind === "bricks") mottle = 0.8 + 0.4 * vnoise((i + 0.5) / N, (j + 0.5) / N, 8, seed + 7);
+        const ao = 0.55 + 0.45 * x;
+        const k = (j * N + i) * 4;
+        for (let c = 0; c < 3; c++) {
+          const v = (c0[c] + (c1[c] - c0[c]) * t) * ao * (t > 0.5 ? mottle : 1);
+          out[k + c] = Math.min(255, Math.round(v * 255));
+        }
+        out[k + 3] = 255;
+      }
+    }
+    return out;
+  }
+  function bakeNormals(h, N, k, out = new Uint8Array(N * N * 4)) {
+    const inv = N / 2;
+    for (let j = 0; j < N; j++) {
+      const jm = (j - 1 + N) % N * N, jp = (j + 1) % N * N, jj = j * N;
+      for (let i = 0; i < N; i++) {
+        const im = (i - 1 + N) % N, ip = (i + 1) % N;
+        const nx = -k * (h[jj + ip] - h[jj + im]) * inv;
+        const ny = -k * (h[jp + i] - h[jm + i]) * inv;
+        const l = 1 / Math.hypot(nx, ny, 1);
+        const o = (jj + i) * 4;
+        out[o] = Math.round((nx * l * 0.5 + 0.5) * 255);
+        out[o + 1] = Math.round((ny * l * 0.5 + 0.5) * 255);
+        out[o + 2] = Math.round((l * 0.5 + 0.5) * 255);
+        out[o + 3] = 255;
+      }
+    }
+    return out;
+  }
+
+  // ../texture-maps-demo/parallax-diagram.mjs
+  function drawParallaxDiagram(canvas2, h, N, o) {
+    const dpr = window.devicePixelRatio || 1;
+    const cssW = canvas2.clientWidth || 320, cssH = canvas2.clientHeight || 190;
+    if (canvas2.width !== Math.round(cssW * dpr)) {
+      canvas2.width = Math.round(cssW * dpr);
+      canvas2.height = Math.round(cssH * dpr);
+    }
+    const g = canvas2.getContext("2d");
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const W = cssW, Hh = cssH;
+    g.clearRect(0, 0, W, Hh);
+    const j = Math.min(N - 1, Math.max(0, Math.floor(o.row * N)));
+    const sample = (x) => {
+      const f = x * N - 0.5, i0 = Math.floor(f), t = f - i0;
+      const a = h[j * N + (i0 % N + N) % N], b = h[j * N + ((i0 + 1) % N + N) % N];
+      return a + (b - a) * t;
+    };
+    const depth = (x) => 1 - sample(x);
+    const S = Math.max(o.S, 1e-3);
+    const win = Math.min(1, Math.max(0.12, S * 2.6));
+    const xA = o.pos * (1 - win);
+    const pxPerUV = W / win;
+    const yTop = Hh * 0.3;
+    const X = (x) => (x - xA) * pxPerUV;
+    const Y = (d) => yTop + d * S * pxPerUV;
+    g.beginPath();
+    g.moveTo(0, Hh);
+    for (let px = 0; px <= W; px += 1) g.lineTo(px, Y(depth(xA + px / pxPerUV)));
+    g.lineTo(W, Hh);
+    g.closePath();
+    g.fillStyle = "#3b3f4a";
+    g.fill();
+    g.strokeStyle = "#9aa3b5";
+    g.lineWidth = 1.5;
+    g.beginPath();
+    for (let px = 0; px <= W; px += 1) {
+      const y = Y(depth(xA + px / pxPerUV));
+      if (px === 0) g.moveTo(px, y);
+      else g.lineTo(px, y);
+    }
+    g.stroke();
+    g.setLineDash([4, 4]);
+    g.strokeStyle = "#6b7385";
+    g.beginPath();
+    g.moveTo(0, yTop);
+    g.lineTo(W, yTop);
+    g.stroke();
+    g.setLineDash([]);
+    const th = o.angle * Math.PI / 180;
+    const tanT = Math.tan(th), sinT = Math.sin(th), cosT = Math.cos(th);
+    const xe = xA + win * 0.86;
+    const xr = (d) => xe - tanT * d * S;
+    g.strokeStyle = "#ffffff";
+    g.lineWidth = 1.5;
+    g.beginPath();
+    g.moveTo(X(xr(-0.45)), Y(-0.45));
+    g.lineTo(X(xr(1)), Y(1));
+    g.stroke();
+    g.fillStyle = "#fff";
+    g.beginPath();
+    g.arc(X(xe), Y(0), 3.5, 0, 7);
+    g.fill();
+    g.font = "10px system-ui, sans-serif";
+    g.fillText("eye", X(xr(-0.45)) + 4, Y(-0.45) + 4);
+    let trueD = 1;
+    for (let i = 0; i <= 4e3; i++) {
+      const d = i / 4e3;
+      if (d >= depth(xr(d))) {
+        trueD = d;
+        break;
+      }
+    }
+    const truth = { x: xr(trueD), d: trueD };
+    const n = Math.max(1, Math.floor(o.maxLayers + (o.minLayers - o.maxLayers) * cosT));
+    const ld = 1 / n;
+    let cd = 0, sd = depth(xr(0)), pd = 0, psd = sd;
+    const layers = [];
+    for (let i = 0; i < 256 && i < n && cd < sd; i++) {
+      pd = cd;
+      psd = sd;
+      cd += ld;
+      sd = depth(xr(cd));
+      layers.push(cd);
+    }
+    const steep = { x: xr(cd), d: cd };
+    const a0 = pd - psd, a1 = cd - sd, den = a0 - a1;
+    const tt = Math.abs(den) < 1e-6 ? 1 : Math.min(1, Math.max(0, a0 / den));
+    const pomD = pd + (cd - pd) * tt;
+    const pom = { x: xr(pomD), d: pomD };
+    let lo = pd, hi = cd;
+    for (let i = 0; i < o.binarySteps; i++) {
+      const m = (lo + hi) / 2;
+      if (m >= depth(xr(m))) hi = m;
+      else lo = m;
+    }
+    const rd = (lo + hi) / 2;
+    const relief = { x: xr(rd), d: rd };
+    const d0 = depth(xe);
+    const off = o.offsetLimit ? sinT : tanT;
+    const sx = xe - off * d0 * S;
+    const simple = { x: sx, d: depth(sx), ray: d0 };
+    g.fillStyle = "rgba(255,255,255,0.35)";
+    for (const d of layers) {
+      g.beginPath();
+      g.arc(X(xr(d)), Y(d), 1.8, 0, 7);
+      g.fill();
+    }
+    const dot2 = (pt, col, r = 4.5) => {
+      g.fillStyle = col;
+      g.beginPath();
+      g.arc(X(pt.x), Y(pt.d), r, 0, 7);
+      g.fill();
+    };
+    const colors = { truth: "#4ade80", simple: "#fb923c", steep: "#38bdf8", pom: "#c084fc", relief: "#f472b6" };
+    g.strokeStyle = colors.simple;
+    g.lineWidth = 1;
+    g.beginPath();
+    g.moveTo(X(xe), Y(0));
+    g.lineTo(X(xe), Y(d0));
+    g.lineTo(X(sx), Y(d0));
+    g.lineTo(X(sx), Y(simple.d));
+    g.stroke();
+    dot2(simple, colors.simple);
+    dot2(steep, colors.steep, 3.5);
+    dot2(pom, colors.pom, 3.5);
+    dot2(relief, colors.relief, 3.5);
+    dot2(truth, colors.truth, 6);
+    g.strokeStyle = "#000";
+    g.lineWidth = 1;
+    g.beginPath();
+    g.arc(X(truth.x), Y(truth.d), 6, 0, 7);
+    g.stroke();
+    const err = (p) => (Math.abs(p.x - truth.x) * 1e3).toFixed(1);
+    const rows = [
+      ["truth", "True hit", ""],
+      ["simple", "Parallax", err(simple)],
+      ["steep", `Steep (${n} layers)`, err(steep)],
+      ["pom", "POM", err(pom)],
+      ["relief", `Relief (${o.binarySteps} bin.)`, err(relief)]
+    ];
+    g.font = "10.5px system-ui, sans-serif";
+    rows.forEach(([k, label, e], i) => {
+      const y = 12 + i * 13;
+      g.fillStyle = colors[k];
+      g.fillRect(8, y - 8, 9, 9);
+      g.fillStyle = "#d7dbe6";
+      g.fillText(e ? `${label}  \u0394uv ${e}\u2030` : label, 22, y);
+    });
+    return { truth, simple, steep, pom, relief };
+  }
+
+  // ../texture-maps-demo/main.mjs
+  var MODES = [
+    [0, "1  Flat (no texture detail)", "Geometric normal only. The baseline: all the relief you see in the other modes is faked or real detail added on top of this."],
+    [1, "2  Bump: screen-space derivatives", "Mikkelsen's method. Perturbs the normal using dFdx/dFdy of position and height; needs no tangents or normal map, but is blocky (2x2 pixel quads) and fades at grazing angles."],
+    [2, "3  Bump: finite differences", "Blinn's original bump mapping. Takes 4 extra height samples per pixel and differentiates in tangent space. Same look as a normal map, computed on the fly."],
+    [3, "4  Normal map", "Baked tangent-space normals (RGB = XYZ). One cheap lookup, nicer filtering than bump. Still no parallax: silhouettes and viewing angle do not change the apparent depth."],
+    [4, "5  Parallax mapping", "One height lookup shifts the uv along the view direction. Cheap, but wrong for steep height changes and swims at grazing angles. Offset limiting tames that."],
+    [5, "6  Steep parallax", "Linear ray march through layers. Fixes most parallax errors but shows visible layer stair-steps when the layer count is low."],
+    [6, "7  Parallax occlusion (POM)", "Steep parallax plus linear interpolation between the two samples that straddle the surface. Smooth result, handles occlusion; texture is still flat so silhouettes stay flat."],
+    [7, "8  Relief mapping", "Steep parallax plus binary-search refinement of the hit. Very accurate with few refinement steps."],
+    [8, "9  Displacement (geometry)", "The vertex shader really moves vertices by the height texture. Correct silhouettes and occlusion, but needs dense tessellation. Normals are a separate choice (see below)."]
+  ];
+  var P = {
+    source: "bricks",
+    detail: 8,
+    resolution: 512,
+    invert: false,
+    filter: 1,
+    tiles: 2,
+    mode: 6,
+    split: false,
+    modeB: 3,
+    heightScale: 0.1,
+    bump: 1,
+    minLayers: 8,
+    maxLayers: 48,
+    binarySteps: 6,
+    offsetLimit: false,
+    selfShadow: true,
+    dispNormals: 2,
+    meshRes: 256,
+    discardEdges: false,
+    animate: true,
+    lightAngle: 90,
+    lightElev: 28,
+    lightDist: 2.2,
+    ambient: 0.1,
+    specular: 0.5,
+    shininess: 48,
+    view: 0,
+    albedoMode: 0,
+    surface: "plane",
+    showNormals: false,
+    showGeoNormals: false,
+    normalDensity: 24,
+    normalLength: 0.12,
+    wireframe: false,
+    diagAngle: 60,
+    diagPos: 0.3,
+    diagRow: 0.5
+  };
+  var cam = { yaw: 0.35, pitch: 0.42, dist: 2.9 };
+  var dirty = { height: true, bake: true, mesh: true, samples: false, diag: true };
+  var $ = (sel) => document.querySelector(sel);
+  var canvas = $("#gl");
+  var panel = $("#panel");
+  var controls = [];
+  function section(title, open = true) {
+    const d = document.createElement("details");
+    d.open = open;
+    d.innerHTML = `<summary>${title}</summary>`;
+    panel.append(d);
+    return d;
+  }
+  function control(parent, def) {
+    const row = document.createElement("div");
+    row.className = "row" + (def.type === "check" ? " check" : "");
+    const label = document.createElement("label");
+    label.textContent = def.label;
+    row.append(label);
+    let input, val;
+    if (def.type === "range") {
+      input = Object.assign(document.createElement("input"), { type: "range", min: def.min, max: def.max, step: def.step ?? 1, value: P[def.key] });
+      val = document.createElement("span");
+      val.className = "val";
+      row.append(input, val);
+    } else if (def.type === "check") {
+      input = Object.assign(document.createElement("input"), { type: "checkbox", checked: P[def.key] });
+      input.style.justifySelf = "start";
+      row.append(input);
+    } else {
+      input = document.createElement("select");
+      for (const [v, text] of def.options) input.add(new Option(text, v));
+      input.value = P[def.key];
+      row.append(input);
+    }
+    const show = () => {
+      if (val) val.textContent = (+P[def.key]).toFixed(def.digits ?? 0);
+    };
+    input.addEventListener("input", () => {
+      const raw = def.type === "check" ? input.checked : input.value;
+      P[def.key] = def.type === "check" ? raw : def.type === "range" || def.num ? +raw : raw;
+      show();
+      if (def.dirty) for (const d of [].concat(def.dirty)) dirty[d] = true;
+      dirty.diag = true;
+      def.after?.(P[def.key]);
+      refreshActive();
+    });
+    show();
+    parent.append(row);
+    const c = { def, row, input, label, show };
+    controls.push(c);
+    return c;
+  }
+  var byKey = (k) => controls.find((c) => c.def.key === k);
+  var isMode = (...m) => () => m.includes(P.mode) || P.split && m.includes(P.modeB);
+  function refreshActive() {
+    for (const c of controls) {
+      if (c.def.active) c.row.classList.toggle("inactive", !c.def.active());
+    }
+    const m = MODES.find((x) => x[0] === P.mode);
+    $("#mode-note").textContent = m[2];
+    $("#label-a").textContent = P.split ? MODES.find((x) => x[0] === P.mode)[1].slice(3) : "";
+    $("#label-b").textContent = P.split ? MODES.find((x) => x[0] === P.modeB)[1].slice(3) : "";
+  }
+  function buildUI() {
+    const modeOptions = MODES.map(([v, l]) => [v, l]);
+    const tex = section("Texture");
+    control(tex, {
+      key: "source",
+      label: "Height source",
+      type: "select",
+      options: Object.entries(SOURCES).map(([k, s]) => [k, s.label]),
+      dirty: "height",
+      after: (v) => {
+        const s = SOURCES[v], c = byKey("detail");
+        c.label.textContent = s.detail;
+        c.input.min = s.min;
+        c.input.max = s.max;
+        c.input.value = P.detail = s.def;
+        c.show();
+        if (v === "image" && !imageBitmap) $("#file").click();
+      }
+    });
+    control(tex, { key: "detail", label: "Bricks rows", type: "range", min: 4, max: 16, dirty: "height" });
+    control(tex, { key: "resolution", label: "Resolution", type: "select", num: true, options: [[128, "128 x 128"], [256, "256 x 256"], [512, "512 x 512"], [1024, "1024 x 1024"]], dirty: "height" });
+    control(tex, { key: "filter", label: "Filtering", type: "select", num: true, options: [[1, "Linear (+mipmaps)"], [0, "Nearest"]], after: (v) => renderer.setLinearFiltering(!!v) });
+    control(tex, { key: "invert", label: "Invert height", type: "check", dirty: "height" });
+    control(tex, { key: "tiles", label: "Tiles", type: "range", min: 1, max: 8, dirty: "bake" });
+    const btn = document.createElement("button");
+    btn.textContent = "Load image\u2026 (or drop one on the canvas)";
+    btn.style.margin = "6px 0 2px";
+    btn.onclick = () => $("#file").click();
+    tex.append(btn);
+    tex.insertAdjacentHTML("beforeend", `<div class="thumbs">
+    <figure><canvas id="th-h" width="128" height="128"></canvas><figcaption>height</figcaption></figure>
+    <figure><canvas id="th-n" width="128" height="128"></canvas><figcaption>baked normal map</figcaption></figure>
+    <figure><canvas id="th-a" width="128" height="128"></canvas><figcaption>albedo</figcaption></figure></div>`);
+    const tech = section("Technique");
+    control(tech, { key: "mode", label: "Technique", type: "select", num: true, options: modeOptions });
+    tech.insertAdjacentHTML("beforeend", '<div class="note" id="mode-note"></div>');
+    control(tech, { key: "split", label: "Split compare", type: "check" });
+    control(tech, { key: "modeB", label: "Right side", type: "select", num: true, options: modeOptions, active: () => P.split });
+    control(tech, { key: "heightScale", label: "Height scale", type: "range", min: 0, max: 0.4, step: 5e-3, digits: 3, dirty: "bake" });
+    control(tech, { key: "bump", label: "Bump strength", type: "range", min: 0, max: 4, step: 0.05, digits: 2, dirty: "bake", active: isMode(1, 2, 3, 4, 5, 6, 7) });
+    control(tech, { key: "minLayers", label: "Min layers", type: "range", min: 2, max: 64, active: isMode(5, 6, 7) });
+    control(tech, { key: "maxLayers", label: "Max layers", type: "range", min: 4, max: 128, active: isMode(5, 6, 7) });
+    control(tech, { key: "binarySteps", label: "Binary steps", type: "range", min: 0, max: 12, active: isMode(7) });
+    control(tech, { key: "offsetLimit", label: "Offset limiting", type: "check", active: isMode(4) });
+    control(tech, { key: "selfShadow", label: "Self-shadowing", type: "check", active: isMode(4, 5, 6, 7) });
+    control(tech, { key: "dispNormals", label: "Displaced normals", type: "select", num: true, options: [[2, "Normal map"], [1, "Vertex (smooth)"], [0, "Geometry (faceted)"]], active: isMode(8) });
+    control(tech, { key: "meshRes", label: "Mesh grid", type: "range", min: 16, max: 512, step: 16, dirty: "mesh", active: () => isMode(8)() || P.wireframe });
+    control(tech, { key: "discardEdges", label: "Discard at edge", type: "check", active: isMode(4, 5, 6, 7) });
+    const light = section("Lighting");
+    control(light, { key: "animate", label: "Animate light", type: "check" });
+    control(light, { key: "lightAngle", label: "Azimuth", type: "range", min: 0, max: 360 });
+    control(light, { key: "lightElev", label: "Elevation", type: "range", min: -10, max: 85 });
+    control(light, { key: "lightDist", label: "Distance", type: "range", min: 1, max: 5, step: 0.1, digits: 1 });
+    control(light, { key: "ambient", label: "Ambient", type: "range", min: 0, max: 0.5, step: 0.01, digits: 2 });
+    control(light, { key: "specular", label: "Specular", type: "range", min: 0, max: 2, step: 0.05, digits: 2 });
+    control(light, { key: "shininess", label: "Shininess", type: "range", min: 2, max: 256 });
+    const view = section("View & normals");
+    control(view, { key: "view", label: "Show", type: "select", num: true, options: [
+      [0, "Shaded"],
+      [1, "Normals (world RGB)"],
+      [2, "Normals (tangent RGB)"],
+      [3, "Height"],
+      [4, "Albedo"],
+      [5, "Lighting only"],
+      [6, "Parallax uv shift"],
+      [7, "Ray-march step count"]
+    ] });
+    control(view, { key: "albedoMode", label: "Colour", type: "select", num: true, options: [[0, "Texture"], [1, "Checker (shows uv shift)"], [2, "Flat grey"]] });
+    control(view, { key: "surface", label: "Surface", type: "select", options: Object.entries(SURFACES).map(([k, s]) => [k, s.label]), dirty: ["mesh", "bake", "samples"] });
+    control(view, { key: "showNormals", label: "Shading normals", type: "check" });
+    control(view, { key: "showGeoNormals", label: "Geometric normals", type: "check" });
+    control(view, { key: "normalDensity", label: "Normal density", type: "range", min: 4, max: 48, dirty: "samples" });
+    control(view, { key: "normalLength", label: "Normal length", type: "range", min: 0.02, max: 0.4, step: 0.01, digits: 2 });
+    control(view, { key: "wireframe", label: "Wireframe", type: "check" });
+    const diag = section("Parallax ray diagram");
+    diag.insertAdjacentHTML("beforeend", '<canvas id="diagram"></canvas><div class="note">Cross-section through the middle row of the height field. White = view ray; each technique estimates where it hits the surface. The \u0394uv error is relative to the true hit (green).</div>');
+    control(diag, { key: "diagAngle", label: "View angle", type: "range", min: 0, max: 85, digits: 0 });
+    control(diag, { key: "diagPos", label: "Position", type: "range", min: 0, max: 1, step: 0.01, digits: 2 });
+    control(diag, { key: "diagRow", label: "Row (v)", type: "range", min: 0, max: 1, step: 2e-3, digits: 2 });
+    refreshActive();
+  }
+  var renderer;
+  var heightData = null;
+  var albedoData = null;
+  var normalData = null;
+  var imageBitmap = null;
+  var heightN = 0;
+  function rebuildHeight() {
+    const N = P.resolution;
+    let h, rgba = null;
+    if (P.source === "text") {
+      h = generateText(N, P.detail).height;
+    } else if (P.source === "image" && imageBitmap) {
+      const r = generateFromImage(imageBitmap, N, P.detail);
+      h = r.height;
+      rgba = r.rgba;
+    } else if (P.source === "image") {
+      h = generateProcedural("bricks", N, 8);
+    } else {
+      h = generateProcedural(P.source, N, P.detail);
+    }
+    if (P.invert) for (let i = 0; i < h.length; i++) h[i] = 1 - h[i];
+    heightData = h;
+    heightN = N;
+    albedoData = rgba ?? makeAlbedo(P.source === "image" ? "bricks" : P.source, h, N);
+    renderer.setHeight(N, h);
+    renderer.setAlbedo(N, albedoData);
+    pickDiagramRow(h, N);
+    paintThumb("#th-h", h, N, (x) => [x * 255, x * 255, x * 255]);
+    paintThumb("#th-a", albedoData, N, null, true);
+    dirty.height = false;
+    dirty.bake = true;
+    dirty.diag = true;
+  }
+  function pickDiagramRow(h, N) {
+    let best = 0, bestVar = -1;
+    for (let j = 0; j < N; j++) {
+      let m = 0, q = 0;
+      for (let i = 0; i < N; i++) {
+        const x = h[j * N + i];
+        m += x;
+        q += x * x;
+      }
+      const v = q / N - (m / N) ** 2;
+      if (v > bestVar + 1e-9) {
+        bestVar = v;
+        best = j;
+      }
+    }
+    P.diagRow = (best + 0.5) / N;
+    const c = byKey("diagRow");
+    c.input.value = P.diagRow;
+    c.show();
+  }
+  function rebake() {
+    const til = surfaceTiling(P.surface, P.tiles);
+    const k = P.bump * P.heightScale / til.tileWorld;
+    normalData = bakeNormals(heightData, heightN, k, normalData?.length === heightN * heightN * 4 ? normalData : void 0);
+    renderer.setNormals(heightN, normalData);
+    paintThumb("#th-n", normalData, heightN, null, true);
+    dirty.bake = false;
+  }
+  function paintThumb(sel, data, N, fn, rgba = false) {
+    const c = $(sel), g = c.getContext("2d");
+    const img = g.createImageData(128, 128);
+    for (let y = 0; y < 128; y++) {
+      for (let x = 0; x < 128; x++) {
+        const sx = Math.floor(x / 128 * N), sy = Math.floor((127 - y) / 128 * N);
+        const o = (y * 128 + x) * 4;
+        if (rgba) {
+          const s = (sy * N + sx) * 4;
+          img.data[o] = data[s];
+          img.data[o + 1] = data[s + 1];
+          img.data[o + 2] = data[s + 2];
+        } else {
+          const v = fn(data[sy * N + sx]);
+          img.data[o] = v[0];
+          img.data[o + 1] = v[1];
+          img.data[o + 2] = v[2];
+        }
+        img.data[o + 3] = 255;
+      }
+    }
+    g.putImageData(img, 0, 0);
+  }
+  async function loadImageFile(file) {
+    if (!file) return;
+    imageBitmap = await createImageBitmap(file);
+    P.source = "image";
+    const c = byKey("source");
+    c.input.value = "image";
+    const s = SOURCES.image;
+    const d = byKey("detail");
+    d.label.textContent = s.detail;
+    d.input.min = s.min;
+    d.input.max = s.max;
+    d.input.value = P.detail = s.def;
+    d.show();
+    dirty.height = true;
+  }
+  function wireInput() {
+    let drag = null;
+    canvas.addEventListener("pointerdown", (e) => {
+      drag = [e.clientX, e.clientY];
+      canvas.setPointerCapture(e.pointerId);
+    });
+    canvas.addEventListener("pointerup", () => {
+      drag = null;
+    });
+    canvas.addEventListener("pointermove", (e) => {
+      if (!drag) return;
+      cam.yaw -= (e.clientX - drag[0]) * 6e-3;
+      cam.pitch = Math.min(1.5, Math.max(-1.5, cam.pitch + (e.clientY - drag[1]) * 6e-3));
+      drag = [e.clientX, e.clientY];
+    });
+    canvas.addEventListener("wheel", (e) => {
+      e.preventDefault();
+      cam.dist = Math.min(8, Math.max(1.2, cam.dist * Math.exp(e.deltaY * 1e-3)));
+    }, { passive: false });
+    canvas.addEventListener("dragover", (e) => e.preventDefault());
+    canvas.addEventListener("drop", (e) => {
+      e.preventDefault();
+      loadImageFile(e.dataTransfer.files[0]);
+    });
+    $("#file").addEventListener("change", (e) => loadImageFile(e.target.files[0]));
+    window.addEventListener("keydown", (e) => {
+      if (e.target.matches("select, input[type=file]")) return;
+      const set = (k, v) => {
+        const c = byKey(k);
+        P[k] = v;
+        if (c.def.type === "check") c.input.checked = v;
+        else c.input.value = v;
+        c.show();
+        refreshActive();
+      };
+      if (e.key >= "1" && e.key <= "9") set("mode", +e.key - 1);
+      else if (e.key === "n" || e.key === "N") set("showNormals", !P.showNormals);
+      else if (e.key === "w" || e.key === "W") set("wireframe", !P.wireframe);
+      else if (e.key === " ") {
+        e.preventDefault();
+        set("animate", !P.animate);
+      }
+    });
+    new ResizeObserver(() => {
+      const r = canvas.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+      canvas.width = Math.max(1, Math.round(r.width * dpr));
+      canvas.height = Math.max(1, Math.round(r.height * dpr));
+      dirty.diag = true;
+    }).observe(canvas);
+  }
+  var frames = 0;
+  var last = performance.now();
+  function frame2(now) {
+    if (dirty.height) rebuildHeight();
+    if (dirty.mesh) {
+      renderer.setSurface(P.surface, P.meshRes, P.normalDensity);
+      dirty.mesh = false;
+      dirty.samples = false;
+    }
+    if (dirty.samples) {
+      renderer.setSampleCount(P.normalDensity);
+      dirty.samples = false;
+    }
+    if (dirty.bake) rebake();
+    renderer.render(P, cam, now / 1e3);
+    if (dirty.diag) {
+      const til = surfaceTiling(P.surface, P.tiles);
+      drawParallaxDiagram($("#diagram"), heightData, heightN, {
+        S: P.heightScale / til.tileWorld,
+        angle: P.diagAngle,
+        pos: P.diagPos,
+        row: P.diagRow,
+        minLayers: P.minLayers,
+        maxLayers: Math.max(P.maxLayers, P.minLayers),
+        binarySteps: P.binarySteps,
+        offsetLimit: P.offsetLimit
+      });
+      dirty.diag = false;
+    }
+    frames++;
+    if (now - last > 500) {
+      $("#fps").textContent = `${Math.round(frames * 1e3 / (now - last))} fps`;
+      frames = 0;
+      last = now;
+    }
+    requestAnimationFrame(frame2);
+  }
+  async function main() {
+    try {
+      buildUI();
+      wireInput();
+      const gl = canvas.getContext("webgl2", { antialias: true });
+      if (!gl) throw new Error("WebGL2 is not available in this browser.");
+      renderer = new TextureDemoRenderer(gl, await loadShaderSources());
+      window.__demo = { P, cam, renderer, gl, dirty };
+      requestAnimationFrame(frame2);
+    } catch (err) {
+      const box = $("#error");
+      box.hidden = false;
+      box.textContent = String(err.stack || err);
+      console.error(err);
+    }
+  }
+  main();
+})();
+
+</script>
+</body>
+</html>
