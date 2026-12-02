@@ -192,7 +192,7 @@
   </div>
 
   <div class="mb-3">
-    <span class="text-muted">Photos page not created yet — [[22_2026-12-02-photos]] will show red in Moodle until photos are added</span>
+    <a href="/wiki/CS-315/202630/22_2026-12-02-photos/">View/copy this meeting's photos (separate page)</a>
   </div>
 
   <h3>Name for this page</h3>
@@ -285,7 +285,206 @@ Make sure that you use your [[Personal Wiki Page|Personal Wiki Page (PWP)]] to s
 </textarea>
     
   </div><h3>Photos and transcript page</h3>
-  <p class="text-muted">No photos in media.csv and no <code>audio-transcript/22_2026-12-02-audio.txt</code> for this meeting yet.</p>
+  <p class="text-muted mb-1">Create the Moodle wiki page with this name, then paste the text below into it. The transcript is included when <code>audio-transcript/22_2026-12-02-audio.txt</code> exists in the repo.</p>
+  <div class="input-group mb-3">
+    <input id="photos-text-page-name" type="text" class="form-control" readonly value="22_2026-12-02-photos-text">
+    <button type="button" class="btn btn-secondary" onclick="copyFrom('photos-text-page-name')">Copy</button>
+  </div>
+  <div class="mb-3">
+    <textarea id="photos-text-creole" class="form-control" rows="16" readonly>{{https://dl.dropboxusercontent.com/scl/fi/4czvrploh7tcnshfv8hkz/22-1.jpg?rlkey=q9tc53bf7a0bqoiq1xpt1te7s&amp;raw=1 | Mtg 22-1 photo }}
+**Caption 22-1:** //TODO: describe what is depicted//
+
+{{https://dl.dropboxusercontent.com/scl/fi/x41rakc2tmykuqfu12zwi/22-2.jpg?rlkey=m0u8ua40zcjiznjmckqn7hb6q&amp;raw=1 | Mtg 22-2 photo }}
+**Caption 22-2:** //TODO: describe what is depicted//
+
+{{https://dl.dropboxusercontent.com/scl/fi/vdc3knoupu7e0a0xc4xqa/22-3.jpg?rlkey=i78lxq50xp950n3mgzuf4sedw&amp;raw=1 | Mtg 22-3 photo }}
+**Caption 22-3:** //TODO: describe what is depicted//
+
+{{https://dl.dropboxusercontent.com/scl/fi/t4bbbe6hciig8duwwiqbc/22-4.jpg?rlkey=j757qcgrnsudi7n6sphrkn8f3&amp;raw=1 | Mtg 22-4 photo }}
+**Caption 22-4:** //TODO: describe what is depicted//
+
+{{https://dl.dropboxusercontent.com/scl/fi/20z2xq97splv0tx75iw8i/22-5.jpg?rlkey=j2vkso5i362s4sdvvokvgv6du&amp;raw=1 | Mtg 22-5 photo }}
+**Caption 22-5:** //TODO: describe what is depicted//
+
+{{https://dl.dropboxusercontent.com/scl/fi/2of13ikmetkedh9ce37d3/22-6.jpg?rlkey=uirzlptdizp6gve4u9prsqov7&amp;raw=1 | Mtg 22-6 photo }}
+**Caption 22-6:** //TODO: describe what is depicted//
+
+{{https://dl.dropboxusercontent.com/scl/fi/0nrmqwrqdbaf52gwcjm44/22-7.jpg?rlkey=7lokeakcouwu3ggl9ca26irv9&amp;raw=1 | Mtg 22-7 photo }}
+**Caption 22-7:** //TODO: describe what is depicted//
+
+{{https://dl.dropboxusercontent.com/scl/fi/o47r208dtwm74ik36dz7w/22-8.jpg?rlkey=9oki6xq9jl6rwaj9xhywxafk5&amp;raw=1 | Mtg 22-8 photo }}
+**Caption 22-8:** //TODO: describe what is depicted//
+
+----
+
+**Transcript**
+
+DH: Okay.
+
+Any questions from last day?
+
+Any questions about assignment four? So I would say those three examples I gave you. Would put you in pretty good stead for doing the assignment. Umm. We can do the bump mapping. And, uh… On the data that we create with the two squares. So when we&#39;re transferring that to a texture, we can. Instead of doing it with data. In arrays, we can access texture coordinates. And do the same sort of math with those.
+
+[student]: Yeah. When you, when you do that, so in the, in the fragment shader, should you be accessing those texture coordinates using, like, uh, the sampler, like, data thing? Texture?
+
+DH: Yeah, I think that&#39;s the way to do it. Okay.
+
+Okay, so… Last year we talked about. hierarchical models, and so on.
+
+And we don&#39;t have them here.
+
+I should have them here. I&#39;m going to stop saying shit without turning the laptop screen on.
+
+So it&#39;s not rendering properly here. Let me just take a minute.
+
+Okay, now we have links. They&#39;re more responsive than I realized. Okay. So this is from Eric Hain&#39;s real-time ray tracing blog. And here&#39;s an example of a sphere flake. 1920 by 1110. 49 million spheres. 46 million sphere, 48 million spheres. So this is something else NVIDIA chips can do. This is what they were saying. first intended to do.
+
+Okay. So we&#39;ve talked a little bit about the teapot. And… So I put together some of those programs. And. fix the the data a little bit. So there&#39;s no there&#39;s not that triangle that&#39;s out of place on the top end. underneath.
+
+Okay. Here we can see a wireframe. Wireframe with hidden surfaces removed. Then we can… Add more… detail to the surface.
+
+So can you see this pattern on the —. Teapot wireframe. Yeah, turn one of like the lights off in the front. Yeah, sure.
+
+That&#39;s a particular interference pattern. It&#39;s called a Moire pattern.
+
+Okay, so here&#39;s a flat shaded. Version of teapot. The new grow shaded. So what would be the difference between flat shading and gross shading?
+
+So we&#39;re not taking into consideration the direction. or the position of the light. Let me just add a… Adelaide to the… to the model. And what about between Guru and Fong?
+
+So here&#39;s a tune shader. Have you talked about those in the lab? Sort of a version of a cartoon shader. So there it&#39;s just taking. It&#39;s taking a threshold for the values and assigning one of two colors. based on that threshold.
+
+And then if you like yellow and red better than yellow and blue. Can do that as well. This looks a little bit of a hotter teapot. The water just got poured in from the kettle, I think.
+
+And we can also do. This is like. Instance teapot. Number two in chapter 10, I think. It might also be in chapter nine. The code.
+
+Content by instance, so we get a sense of which. Winds are flying by.
+
+So I use this instancing idea. With the fractal generator that I showed you the other day.
+
+Any thoughts about that? And here&#39;s a… A robot arm done in 3JS.
+
+So the top of the arm is sitting on top of the base. The bottom of the arm is sitting on top of the base. It&#39;s not connected. So I think another cylinder or a square maybe would be it or a cube would have. Would help to make it look a little more plausible so it&#39;s not floating in space. Okay.
+
+Anyway, it&#39;s not too obvious there.
+
+So the idea here with the. with the bands of color. on the sliders. Those are the allowable angles so that we don&#39;t get collisions between the arms. Between the parts of the arm and the base. And so on.
+
+Okay. Any thoughts about that?
+
+So the exam is a week from today. On Grace Hopper&#39;s birthday. So who is Grace Hopper?
+
+Rear Admiral in the Navy. Inventor of cobalt. Person who said it&#39;s easier to. Get forgiveness, then permission. who name… who… I&#39;m one of the first computer bugs. caught in the fan of a… We&#39;re not even a fan, but caught too close to one of the vacuum tubes. And each year we celebrate Computer Science Education Week. on the week that includes her birthday.
+
+So I want to say that I&#39;ve… I didn&#39;t check this, but.
+
+I think I&#39;ve included.
+
+[student]: The midterm from this semester?
+
+DH: Yes, I did. So you may not recognize it because the first page is different. &#39;Cause I… Printed this out afterwards for marking.
+
+Do you want to go through the midterm questions? From this semester. Anyone like that idea? Is that a yes? Sorry, I didn&#39;t… I didn&#39;t catch whether you wanted to look at the questions or not. I believe Brady looked at the vendor. Yes. No, I haven&#39;t added more exams, but these are. These are past finals.
+
+So… I think maybe an allowable use of AI would be to say, here&#39;s. Some exam questions. On a previous final, generate some more like these. with answers. To help you study. Would you think that&#39;s an appropriate use of AI? Should we go through a final exam to see what it&#39;s like? So I asked for a question. In the planning for the final, I asked for ideas about. programming questions and code questions. And… Okay. So I know, well, I&#39;ve got, I think I have about half the people responding to the survey already. And so people like the multiple choice questions and easy to mark. Questions? And I didn&#39;t… I tried to word it a little bit more clearly that there would be programming and code questions. So, but if you don&#39;t, if you didn&#39;t say how you&#39;d like. And those questions worded, there wouldn&#39;t be any, but that&#39;s not the case.
+
+So let&#39;s take for an example. It&#39;s a possible question. And might your coding kind of question describe the differences? Bye. Oh, I&#39;m shaking.
+
+Not very cool, but maybe pseudo cool. Right. So my perspective is it&#39;s good. Have you? and closer to the technical details, but not in kind of lies, I think. Make a syntax error.
+
+Does that seem like a good question? or match. match in terms of definitions. What do you think of the matching questions on the midterm? So those… Good examples. Good. Are they fair questions of what you&#39;re learning?
+
+Training preference, if we… Write some pseudocode or match. First definitions for a question like this. I think the way the question is phrased describe the differences. I don&#39;t know like how much I feel like. How much code would you have to write for that? You know what I mean like you&#39;re just describing the differences. There&#39;s definitely a few things that are in there that would make sense, but… Wouldn&#39;t be sure where to end. That was great. Okay. Maybe fill in.
+
+So just give me an empty box. Maybe I&#39;ll give you. An outline of the shader. And you can fill in. come… The color… Fragment color. Cool. Does that seem okay? How about the back row? Dimitri, what do you think about this question? So describe the differences between flat, goro, and fawn shading. Write pseudocode to describe them, or fill in the blanks or gaps. Yeah, quite a difference in accuracy of budget. applied on objects. So flash shading is the most. least accurate, that you can see a lot of jagged edges around, and pong and bureaus are much more accurate, and most of the times it was the same. They&#39;re fat shakers. Hey. I was thinking about which kind of question would be better. Or would it, or would these match the terms with definitions? Or maybe I&#39;ll have… A bit of both. What kind of question should I pose for feedback? That would encourage you to give me suggestions about questions. Okay. Yes. How specific do you want the questions, like, in your feedback? Like, do you want us to, like, write out a question, or do you just want, like, a general, like, concept of something? I would appreciate a question. Questions and answers. Or with what, with the kind of answer you&#39;re looking for. Like in the wiki. Yeah. Oh, okay.
+
+So let&#39;s look at… The final from last. Semester. So maybe we can just… workshop these questions a bit from the final from last year. Explain the difference between performing lighting calculations in the vertex shader versus the fragment shader. What information needs to be passed to and from the vertex and fragment shaders?
+
+My ratio comes in handy.
+
+So this would be, let&#39;s say this is control. This is fun.
+
+What does the Garot shading do? So let&#39;s say. And… And a color.
+
+So we&#39;re calculating intensity.
+
+Interpret interpolating. F color between… Values have vertices. This is shading. Stages. In the code directory. gives a little example that you can. Explore a bit. So in the vertex shader for fun.
+
+So we calculate the normals at the vertices. And then we interpolate. So we don&#39;t calculate intensity.
+
+We save for the fragment shader where we interpolate the normals and calculate. Let&#39;s see.
+
+Fragment. Does that make sense? Does that seem like a good question? Should I put a table? For you to fill in. Okay. I feel like. We&#39;re making some progress here. You still want to use that mouse. It&#39;s so attractive. So we didn&#39;t do assignment one about the chaos game, but.
+
+That&#39;s not a bad question. Do you think? How big should we? How many points should we generate?
+
+Any thoughts about this?
+
+So that&#39;s about.
+
+I&#39;m having trouble with my math on the board. What&#39;s 500 times 500? 25 and how many zeros? Four. Yeah, two different zones. So we may think of multiples of that. And there&#39;s a question about the probabilities. Let&#39;s not deal with probability scale.
+
+So with the Sierpinski gas to start out, we&#39;re doing 0.5. Scaling. What about… Morning.
+
+What if we have 0.15 as a scaling factor? instead of 0.5.
+
+This is going to be… Much more like dust. It won&#39;t be a connected figure, so we don&#39;t need as many points. But 0.85 to 0.75. Things are overlapping. So it may take more time, more to converge, so we might. increase the number of pixels. Number of points generated. But my supposition here is that. Computing. The average number of pixels.
+
+Or let me say a different way. basing it on multiple of those number of pixels in the image. It&#39;s a good way to set the tone. And points. Okay. So if we&#39;re doing 0.85, which will converge slowly. You might just, if we did 250,000 points. We&#39;re going… To get a lot of. individual points and look pretty. But it won&#39;t be a good approximation to a fractal. Anyway, the more I say that, the less I think that&#39;s a good question.
+
+Those are two methods. that we talked about for. Losslessly compressing.
+
+Run length encoding. And another one. Might also. And… or flip it around to be lossy compression. Does that seem, any comments about that as a question?
+
+So it&#39;s about… Oh my shit. How many samples we need to take. Can we construct a signal? That would&#39;ve been the sibling. So what&#39;s the audio example for this? that we talked about. Okay. Yeah. Something… it was, like, you need to sample at, like, 44 Hz, because human hearing is, like, around 22 or so. I don&#39;t know if those are the exact numbers, but… Yeah.
+
+Compact disk. Anyone still have a compact disk drive in their computer? So the Red Book, the standard says. Sample at 44.1. kilohertz. And because the Nyquist Shannon sampling. Tehra says. You need to sample at… Place. Good. highest frequency that we want to reconstruct. So for sampling here, that means. We can reconstruct. Let me switch that from color. Or maybe not. I switched from gray to black.
+
+So that&#39;s the. The average person can hear it. Up to 22 kilohertz. So, the CD… captures at 44 kilohertz.
+
+So what is aliasing? related to this.
+
+I&#39;m gonna try… I&#39;ve been fiddling with this as an example for a while.
+
+So we talked about the idea of raster. Rasterizing. shapes. In this example. is for lines and circles. Using something called Bresenham&#39;s algorithm.
+
+So what we can see here. bit of… We&#39;ll make it a little bigger. So we can smooth this out. by using a couple different approaches.
+
+I was expecting it to work on the diagonal.
+
+So we can see here. that we&#39;re storing. Different shades based on. The area coverage, so… the pixels where. The line crosses in the middle. They get the darkest color. And then the other ones. Get a lighter colors, but the in. The impact is to make it blurry. Does that make sense?
+
+Okay… So aliasing is a sampling problem. We&#39;re not sampling at a high enough rate. So the anti-aliasing approach. That we can apply to the… pixels. Blur, the ad&#39;s blurring. To make the edges seem smoother.
+
+Explain ambient, diffuse, and specular components of lighting in the context of an example. to illustrate how the color of a fragment is evaluated. Who doesn&#39;t like the wording of that question?
+
+So maybe reword that. Into a coding question.
+
+Not seeing anything. Like an improvement? Do you think that&#39;s an okay question? Yes, doing the coding thing, we would just have to. It&#39;d be similar to the like the garage shading one before, and like, just show how like the different like you use, like the dot product in one, and like pair that and shader shader coding. Is that kind of the idea. Could be. Or are you thinking more of like on the JavaScript side when you like set it up in the renderer capacity? What do you think is a better? a better version of the question. Probably be shaded.
+
+Okay.
+
+Would this be a syntax question? Like to say, like… Like G, like the name, like the constants in GL. Thanks. Yeah, how specify rendering? with a strip or a fan.
+
+I will think about it. What is the intuition behind HSV color? And what color is produced with the following HSV specifications. Are those okay? Is that a fair question?
+
+How is a 3D model converted to a 2D image? Which steps are involved? Too vague? Well, why would you understand that question to be? It&#39;s talking about, like, view space. Yeah, so we have… World… Display.
+
+So I&#39;m thinking about saying, making this more specific.
+
+I will post this example.
+
+So we&#39;ll continue going through this on Monday. If there&#39;s something you want to discuss on Monday, please let me know ahead of time. Okay… Thank you very much for today. Have a great weekend. Take care, everyone.
+
+Office hour. Yeah. Awesome. Yeah. Thank you. Yes. Let&#39;s see, maybe we&#39;ll vote on that.
+
+Yo, that one&#39;s doing well. Ooh. to do this again. Does that link work for you? With. Yeah, but can you click on it yourselves? Yeah, on the website. Yeah. That would be the password. That way.
+
+You do have office hours due 12:30 every day. Yes, I do. OK. I&#39;m in love with this company. So thank you.
+</textarea>
+    <button type="button" class="btn btn-secondary mt-2" onclick="copyFrom('photos-text-creole')">
+      Copy photos and transcript
+    </button>
+  </div>
 
   <nav class="d-flex justify-content-between align-items-center my-3">
   <a class="btn btn-outline-secondary btn-sm" href="/wiki/CS-315/202630/21_2026-11-30/">&larr; Prev: 21_2026-11-30</a>
