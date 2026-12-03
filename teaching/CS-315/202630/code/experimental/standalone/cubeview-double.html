@@ -1,0 +1,427 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rotate the model vs. rotate the camera</title>
+<style>
+  body { font-family: system-ui, sans-serif; margin: 1.5rem; color: #222; }
+  h1 { font-size: 1.2rem; margin: 0 0 1rem; }
+  .panels { display: flex; flex-wrap: wrap; gap: 1rem; }
+  fieldset { border: 1px solid #aaa; border-radius: 4px; }
+  legend { font-weight: 600; }
+  canvas { display: block; width: 256px; height: 256px; }
+  .readout { font: 12px/1.4 ui-monospace, monospace; margin: .4rem 0 0; min-height: 2.8em; white-space: pre; }
+  .controls { margin-top: 1rem; }
+  .controls label { margin-right: 1rem; white-space: nowrap; }
+  .controls input[type=number] { width: 5em; }
+  .note { max-width: 36rem; font-size: .9rem; margin-top: 1rem; color: #444; }
+  #error { color: #b00020; font-weight: 600; }
+</style>
+
+<!--
+  Compare the calculation of gl_Position in vertex-shader-model and
+  vertex-shader-camera.  The two canvases draw the same two cubes.
+
+  NOTE: "#version 300 es" must be the very first characters of the shader
+  source, so the JavaScript below trim()s the text of these script blocks.
+-->
+<script id="vertex-shader-model" type="x-shader/x-vertex">
+#version 300 es
+
+in  vec4 aPosition;
+in  vec4 aColour;
+out vec4 vColour;
+
+uniform mat4 uModelViewMatrix;
+uniform mat4 uProjectionMatrix;
+uniform vec3 uEta;              // rotation angles about X, Y, Z (degrees)
+
+void main()
+{
+    vec3 angles = radians(uEta);
+    vec3 c = cos(angles);
+    vec3 s = sin(angles);
+
+    // Rotations about X, Y and Z, composed below as Rz * Ry * Rx.
+    // GLSL matrices are column-major: each group of four numbers is a COLUMN.
+    mat4 rx = mat4(1.0,  0.0,  0.0, 0.0,
+                   0.0,  c.x,  s.x, 0.0,
+                   0.0, -s.x,  c.x, 0.0,
+                   0.0,  0.0,  0.0, 1.0);
+
+    mat4 ry = mat4( c.y, 0.0, -s.y, 0.0,
+                    0.0, 1.0,  0.0, 0.0,
+                    s.y, 0.0,  c.y, 0.0,
+                    0.0, 0.0,  0.0, 1.0);
+
+    mat4 rz = mat4( c.z, s.z, 0.0, 0.0,
+                   -s.z, c.z, 0.0, 0.0,
+                    0.0, 0.0, 1.0, 0.0,
+                    0.0, 0.0, 0.0, 1.0);
+
+    // Canvas 1: the MODEL is rotated (before the fixed camera sees it).
+    gl_Position = uProjectionMatrix * uModelViewMatrix * (rz * ry * rx * aPosition);
+    vColour = aColour;
+}
+</script>
+
+<script id="vertex-shader-camera" type="x-shader/x-vertex">
+#version 300 es
+
+in  vec4 aPosition;
+in  vec4 aColour;
+out vec4 vColour;
+
+uniform mat4 uModelViewMatrix;
+uniform mat4 uProjectionMatrix;
+
+void main()
+{
+    // Canvas 2: the model is untouched; the CAMERA was moved on the CPU.
+    gl_Position = uProjectionMatrix * uModelViewMatrix * aPosition;
+    vColour = aColour;
+}
+</script>
+
+<!-- Both programs share one fragment shader (the two copies were identical). -->
+<script id="fragment-shader" type="x-shader/x-fragment">
+#version 300 es
+
+precision mediump float;
+
+in vec4 vColour;
+out vec4 fColour;
+
+void main()
+{
+    fColour = vColour;
+}
+</script>
+</head>
+
+<body>
+  <h1>Rotate the model vs. rotate the camera</h1>
+
+  <div class="panels">
+    <fieldset>
+      <legend>Canvas 1: rotate model</legend>
+      <canvas id="gl-canvas-1" width="256" height="256">
+        Your browser does not support the HTML5 canvas element
+      </canvas>
+    </fieldset>
+
+    <fieldset>
+      <legend>Canvas 2: rotate camera</legend>
+      <canvas id="gl-canvas-2" width="256" height="256">
+        Your browser does not support the HTML5 canvas element
+      </canvas>
+      <div class="readout" id="readout" aria-live="polite"></div>
+    </fieldset>
+  </div>
+
+  <fieldset class="controls">
+    <legend>Rotation angles (degrees)</legend>
+    <label for="XANGinput"><strong>X:</strong>
+      <input type="number" id="XANGinput" min="-180" max="180" step="5" value="0"></label>
+    <label for="YANGinput"><strong>Y:</strong>
+      <input type="number" id="YANGinput" min="-180" max="180" step="5" value="0"></label>
+    <label for="ZANGinput"><strong>Z:</strong>
+      <input type="number" id="ZANGinput" min="-180" max="180" step="5" value="0"></label>
+    <label for="LAinvert"><strong>Invert:</strong>
+      <input type="checkbox" id="LAinvert"></label>
+    <button type="button" id="resetBtn">Reset angles</button>
+  </fieldset>
+
+  <p class="note">
+    With <em>Invert</em> off, the camera is moved by the same rotation R that
+    rotates the model on the left, so the cube appears to turn the opposite way
+    (the view matrix ends up containing R<sup>&minus;1</sup>).
+    With <em>Invert</em> on, the camera is moved by R<sup>&minus;1</sup>, the view
+    matrix contains R, and the two canvases match.
+  </p>
+  <p id="error" role="alert"></p>
+
+<script>
+'use strict';
+
+/* ------------------------------------------------------------------ *
+ * 1. Minimal linear algebra (replaces MVnew.js)
+ *    Matrices: array of 4 rows (row-major).  Vectors: plain arrays.
+ *    flattenMatrix() converts to the column-major layout WebGL expects.
+ * ------------------------------------------------------------------ */
+const radians = (deg) => deg * Math.PI / 180;
+const dot = (a, b) => a.reduce((sum, v, i) => sum + v * b[i], 0);
+const subtract = (a, b) => a.map((v, i) => v - b[i]);
+const cross = (a, b) => [
+  a[1] * b[2] - a[2] * b[1],
+  a[2] * b[0] - a[0] * b[2],
+  a[0] * b[1] - a[1] * b[0],
+];
+const normalize = (a) => {
+  const len = Math.hypot(...a);
+  return a.map((v) => v / len);
+};
+
+const identity = () => [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]];
+
+/** matrix * matrix, or matrix * vector (b is a flat array of numbers). */
+function mult(a, b) {
+  if (typeof b[0] === 'number') return a.map((row) => dot(row, b));
+  return a.map((row) => [0, 1, 2, 3].map(
+      (j) => row.reduce((sum, v, k) => sum + v * b[k][j], 0)));
+}
+
+function translate(x, y, z) {
+  const m = identity();
+  m[0][3] = x; m[1][3] = y; m[2][3] = z;
+  return m;
+}
+
+function rotateX(deg) {
+  const c = Math.cos(radians(deg)); const s = Math.sin(radians(deg));
+  return [[1, 0, 0, 0], [0, c, -s, 0], [0, s, c, 0], [0, 0, 0, 1]];
+}
+function rotateY(deg) {
+  const c = Math.cos(radians(deg)); const s = Math.sin(radians(deg));
+  return [[c, 0, s, 0], [0, 1, 0, 0], [-s, 0, c, 0], [0, 0, 0, 1]];
+}
+function rotateZ(deg) {
+  const c = Math.cos(radians(deg)); const s = Math.sin(radians(deg));
+  return [[c, -s, 0, 0], [s, c, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]];
+}
+
+function lookAt(eye, at, up) {
+  const n = normalize(subtract(eye, at));   // camera looks down -n
+  const u = normalize(cross(up, n));
+  const v = normalize(cross(n, u));
+  return [
+    [...u, -dot(u, eye)],
+    [...v, -dot(v, eye)],
+    [...n, -dot(n, eye)],
+    [0, 0, 0, 1],
+  ];
+}
+
+function ortho(left, right, bottom, top, near, far) {
+  const w = right - left; const h = top - bottom; const d = far - near;
+  return [
+    [2 / w, 0, 0, -(right + left) / w],
+    [0, 2 / h, 0, -(top + bottom) / h],
+    [0, 0, -2 / d, -(far + near) / d],
+    [0, 0, 0, 1],
+  ];
+}
+
+function flattenMatrix(m) {
+  const out = new Float32Array(16);
+  for (let col = 0; col < 4; col++) {
+    for (let row = 0; row < 4; row++) out[col * 4 + row] = m[row][col];
+  }
+  return out;
+}
+
+/* ------------------------------------------------------------------ *
+ * 2. The rotation, and the two ways of applying it
+ * ------------------------------------------------------------------ */
+const EYE = [0, 0, 1];
+const AT = [0, 0, 0];
+const UP = [0, 1, 0];
+const PROJECTION = ortho(-2, 2, -2, 2, -2, 2);
+
+/** R = Rz * Ry * Rx  (the same order as the vertex shader). */
+const modelRotation = ([x, y, z]) =>
+  mult(rotateZ(z), mult(rotateY(y), rotateX(x)));
+
+/** R^-1 = Rx(-x) * Ry(-y) * Rz(-z): inverse angles AND reversed order. */
+const inverseModelRotation = ([x, y, z]) =>
+  mult(rotateX(-x), mult(rotateY(-y), rotateZ(-z)));
+
+/** Canvas 1: fixed camera; the rotation happens in the vertex shader. */
+const modelPathView = () => lookAt(EYE, AT, UP);
+
+/** Canvas 2: move the camera (eye AND up vector) about the look-at point. */
+function cameraPathView(eta, invert) {
+  const r = invert ? inverseModelRotation(eta) : modelRotation(eta);
+  const eye = mult(r, [...EYE, 1]).slice(0, 3);  // a point:     w = 1
+  const up = mult(r, [...UP, 0]).slice(0, 3);    // a direction: w = 0
+  return {view: lookAt(eye, AT, up), eye, up};
+}
+
+/* ------------------------------------------------------------------ *
+ * 3. Geometry: two cubes (one at the origin, one offset and turned 5 deg)
+ * ------------------------------------------------------------------ */
+function buildGeometry() {
+  const corners = [
+    [-0.5, -0.5, 0.5, 1], [-0.5, 0.5, 0.5, 1],
+    [0.5, 0.5, 0.5, 1], [0.5, -0.5, 0.5, 1],
+    [-0.5, -0.5, -0.5, 1], [-0.5, 0.5, -0.5, 1],
+    [0.5, 0.5, -0.5, 1], [0.5, -0.5, -0.5, 1],
+  ];
+  const palette = [
+    [0, 0, 0, 1], [1, 0, 0, 1], [1, 1, 0, 1], [0, 1, 0, 1],
+    [0, 0, 1, 1], [1, 0, 1, 1], [0, 1, 1, 1], [1, 1, 1, 1],
+  ];
+  const positions = [];
+  const colours = [];
+
+  // Split each quad into two triangles; one solid colour per face.
+  const addQuad = (a, b, c, d, xf) => {
+    for (const i of [a, b, c, a, c, d]) {
+      positions.push(...mult(xf, corners[i]));
+      colours.push(...palette[a]);
+    }
+  };
+  const addCube = (xf) => {
+    addQuad(1, 0, 3, 2, xf);
+    addQuad(2, 3, 7, 6, xf);
+    addQuad(3, 0, 4, 7, xf);
+    addQuad(6, 5, 1, 2, xf);
+    addQuad(4, 5, 6, 7, xf);
+    addQuad(5, 4, 0, 1, xf);
+  };
+
+  addCube(identity());
+  addCube(mult(translate(0.9, 0, 0.1), rotateY(5)));
+
+  return {
+    positions: new Float32Array(positions),
+    colours: new Float32Array(colours),
+    count: positions.length / 4,   // vertices, not hard-coded 36 + 36
+  };
+}
+
+/* ------------------------------------------------------------------ *
+ * 4. WebGL plumbing (replaces initShaders.js)
+ * ------------------------------------------------------------------ */
+const shaderSource = (id) => document.getElementById(id).textContent.trim();
+
+function compile(gl, type, source, name) {
+  const shader = gl.createShader(type);
+  gl.shaderSource(shader, source);
+  gl.compileShader(shader);
+  if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
+    throw new Error(`${name}: ${gl.getShaderInfoLog(shader)}`);
+  }
+  return shader;
+}
+
+function createProgram(gl, vsId, fsId) {
+  const program = gl.createProgram();
+  gl.attachShader(program, compile(gl, gl.VERTEX_SHADER, shaderSource(vsId), vsId));
+  gl.attachShader(program, compile(gl, gl.FRAGMENT_SHADER, shaderSource(fsId), fsId));
+  gl.linkProgram(program);
+  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
+    throw new Error(`link ${vsId}: ${gl.getProgramInfoLog(program)}`);
+  }
+  return program;
+}
+
+function createView(canvasId, vsId, background, geometry) {
+  const canvas = document.getElementById(canvasId);
+  const gl = canvas.getContext('webgl2');
+  if (!gl) throw new Error('WebGL 2.0 is not available in this browser.');
+
+  const program = createProgram(gl, vsId, 'fragment-shader');
+  gl.useProgram(program);
+  gl.viewport(0, 0, canvas.width, canvas.height);
+  gl.clearColor(...background, 1);
+  gl.enable(gl.DEPTH_TEST);
+
+  const attribute = (name, data) => {
+    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+    gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
+    const loc = gl.getAttribLocation(program, name);
+    gl.vertexAttribPointer(loc, 4, gl.FLOAT, false, 0, 0);
+    gl.enableVertexAttribArray(loc);
+  };
+  attribute('aPosition', geometry.positions);
+  attribute('aColour', geometry.colours);
+
+  return {
+    gl,
+    count: geometry.count,
+    uEta: gl.getUniformLocation(program, 'uEta'),   // null in the camera program
+    uModelView: gl.getUniformLocation(program, 'uModelViewMatrix'),
+    uProjection: gl.getUniformLocation(program, 'uProjectionMatrix'),
+  };
+}
+
+function draw(view, modelView, eta) {
+  const {gl} = view;
+  gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  if (eta && view.uEta) gl.uniform3fv(view.uEta, eta);
+  gl.uniformMatrix4fv(view.uModelView, false, flattenMatrix(modelView));
+  gl.uniformMatrix4fv(view.uProjection, false, flattenMatrix(PROJECTION));
+  gl.drawArrays(gl.TRIANGLES, 0, view.count);
+}
+
+/* ------------------------------------------------------------------ *
+ * 5. State, rendering (only when something changed), and UI
+ * ------------------------------------------------------------------ */
+const eta = [0, 0, 0];
+let invert = false;
+let views = null;
+let renderPending = false;
+
+const fmt = (v) => (Math.abs(v) < 5e-4 ? 0 : v).toFixed(3);
+const fmtVec = (v) => `(${v.map(fmt).join(', ')})`;
+
+function render() {
+  renderPending = false;
+  draw(views.model, modelPathView(), eta);
+
+  const cam = cameraPathView(eta, invert);
+  draw(views.camera, cam.view);
+  document.getElementById('readout').textContent =
+    `eye = ${fmtVec(cam.eye)}\nup  = ${fmtVec(cam.up)}`;
+}
+
+function requestRender() {
+  if (renderPending) return;
+  renderPending = true;
+  requestAnimationFrame(render);
+}
+
+function init() {
+  try {
+    const geometry = buildGeometry();
+    views = {
+      model: createView('gl-canvas-1', 'vertex-shader-model', [0.6, 0.7, 0.8], geometry),
+      camera: createView('gl-canvas-2', 'vertex-shader-camera', [0.8, 0.7, 0.6], geometry),
+    };
+  } catch (err) {
+    document.getElementById('error').textContent = err.message;
+    console.error(err);
+    return;
+  }
+
+  ['X', 'Y', 'Z'].forEach((name, axis) => {
+    const input = document.getElementById(`${name}ANGinput`);
+    input.addEventListener('input', () => {
+      const v = parseFloat(input.value);
+      eta[axis] = Number.isFinite(v) ? Math.max(-180, Math.min(180, v)) : 0;
+      requestRender();
+    });
+  });
+
+  document.getElementById('LAinvert').addEventListener('change', (e) => {
+    invert = e.target.checked;
+    requestRender();
+  });
+
+  document.getElementById('resetBtn').addEventListener('click', () => {
+    ['X', 'Y', 'Z'].forEach((name, axis) => {
+      document.getElementById(`${name}ANGinput`).value = 0;
+      eta[axis] = 0;
+    });
+    requestRender();
+  });
+
+  render();
+}
+
+init();
+</script>
+</body>
+</html>
