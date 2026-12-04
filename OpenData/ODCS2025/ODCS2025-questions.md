@@ -1,4 +1,5 @@
 ---
+layout: default
 ---
 # Open Data Community Survey 2025
 
