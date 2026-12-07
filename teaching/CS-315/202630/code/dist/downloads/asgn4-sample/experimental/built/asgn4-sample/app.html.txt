@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Diffusion cube: particle diffusion, lighting and bump mapping</title>
+<style>
+    body { margin: 0; font: 14px system-ui, sans-serif; background: #15171c; color: #dde; display: flex; flex-wrap: wrap; }
+    canvas { background: #0f1115; margin: 12px; border-radius: 6px; max-width: calc(100vw - 24px); height: auto; }
+    #ui { width: 340px; padding: 12px; box-sizing: border-box; }
+    fieldset { border: 1px solid #3a3f4b; border-radius: 6px; margin: 0 0 10px; padding: 6px 10px 8px; }
+    legend { padding: 0 6px; color: #9fb4ff; }
+    label { display: grid; grid-template-columns: 110px 1fr 46px; align-items: center; gap: 6px; margin: 3px 0; }
+    label.check { grid-template-columns: 1fr auto; }
+    output { text-align: right; font-variant-numeric: tabular-nums; color: #aab; }
+    button { margin-right: 6px; }
+    .error { color: #f88; padding: 12px; }
+</style>
+</head>
+<body>
+<canvas id="gl-canvas" width="760" height="640">This browser does not support the HTML5 canvas element.</canvas>
+
+<div id="ui">
+    <fieldset>
+        <legend>Particle diffusion</legend>
+        <label>Texture size
+            <select data-param="size"><option>128</option><option selected>256</option><option>512</option></select><span></span></label>
+        <label>Steps / frame   <input type="range" data-param="steps"        min="1"     max="8"    step="1">     <output></output></label>
+        <label>Diffusion       <input type="range" data-param="diffusion"    min="0"     max="1"    step="0.01">  <output></output></label>
+        <label>Random walk     <input type="range" data-param="jitter"       min="0"     max="1"    step="0.01">  <output></output></label>
+        <label>Decay           <input type="range" data-param="decay"        min="0"     max="0.05" step="0.001"> <output></output></label>
+        <label>Emitters        <input type="range" data-param="sources"      min="0"     max="32"   step="1">     <output></output></label>
+        <label>Emitter size    <input type="range" data-param="sourceRadius" min="0.005" max="0.08" step="0.005"> <output></output></label>
+        <label>Emitter amount  <input type="range" data-param="sourceAmount" min="0.02"  max="1"    step="0.01">  <output></output></label>
+        <label>Emitter moves/s <input type="range" data-param="sourceRate"   min="0.1"   max="5"    step="0.1">   <output></output></label>
+        <button id="pause" type="button">Pause diffusion</button>
+        <button id="reset" type="button">Clear texture</button>
+    </fieldset>
+
+    <fieldset>
+        <legend>Cube motion</legend>
+        <label>Spin X (°/s) <input type="range" data-param="spinX" min="-90" max="90" step="1">    <output></output></label>
+        <label>Spin Y (°/s) <input type="range" data-param="spinY" min="-90" max="90" step="1">    <output></output></label>
+        <label>Spin Z (°/s) <input type="range" data-param="spinZ" min="-90" max="90" step="1">    <output></output></label>
+        <label>Drift        <input type="range" data-param="move"  min="0"   max="1"  step="0.05"> <output></output></label>
+    </fieldset>
+
+    <fieldset>
+        <legend>Light and material</legend>
+        <label>Light azimuth   <input type="range" data-param="lightAz"   min="-180" max="180" step="1">   <output></output></label>
+        <label>Light elevation <input type="range" data-param="lightEl"   min="-90"  max="90"  step="1">   <output></output></label>
+        <label>Light distance  <input type="range" data-param="lightDist" min="1"    max="8"   step="0.1"> <output></output></label>
+        <label>Ambient         <input type="range" data-param="ambient"   min="0"    max="1"   step="0.01"> <output></output></label>
+        <label>Diffuse         <input type="range" data-param="diffuse"   min="0"    max="1"   step="0.01"> <output></output></label>
+        <label>Specular        <input type="range" data-param="specular"  min="0"    max="1"   step="0.01"> <output></output></label>
+        <label>Shininess       <input type="range" data-param="shininess" min="1"    max="200" step="1">    <output></output></label>
+    </fieldset>
+
+    <fieldset>
+        <legend>Bump mapping and colour</legend>
+        <label>Bump strength   <input type="range" data-param="bump" min="0" max="30" step="0.5"> <output></output></label>
+        <label class="check">Lighting on <input type="checkbox" data-param="useLighting" checked></label>
+        <label class="check">Bump mapping on <input type="checkbox" data-param="useBump" checked></label>
+        <label class="check">Empty colour <input type="color" data-param="colorLow"></label>
+        <label class="check">Dense colour <input type="color" data-param="colorHigh"></label>
+    </fieldset>
+</div>
+
+<script type="module" src="./src/main.mjs"></script>
+</body>
+</html>

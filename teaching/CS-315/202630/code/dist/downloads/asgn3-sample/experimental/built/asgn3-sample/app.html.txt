@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Fly-by: lighting and shading (WebGL2)</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: system-ui, sans-serif; background: #15171c; color: #e6e8eb; }
+    #app { display: grid; grid-template-columns: 360px 1fr; height: 100vh; }
+    #panel { overflow-y: auto; padding: 0.75rem 1rem 2rem; background: #1b1e25; border-right: 1px solid #2c303a; }
+    #panel h1 { font-size: 1.05rem; margin: 0 0 0.25rem; }
+    #panel .lead { font-size: 0.8rem; opacity: 0.7; margin: 0 0 0.5rem; }
+    .group { margin: 0.9rem 0; }
+    .group[hidden], .control[hidden] { display: none; }
+    .group h2 { font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.06em; color: #f2b84b; margin: 0 0 0.4rem; border-bottom: 1px solid #2c303a; padding-bottom: 0.2rem; }
+    .control { display: grid; align-items: center; gap: 0.5rem; margin: 0.2rem 0; font-size: 0.85rem; }
+    .control.range { grid-template-columns: 9.5em 1fr 3.8em; }
+    .control.range output { text-align: right; font-variant-numeric: tabular-nums; opacity: 0.8; }
+    .control.color { grid-template-columns: 9.5em 4em; }
+    .control.checkbox { grid-template-columns: auto 1fr; justify-content: start; }
+    .control.choice { display: block; }
+    .control.choice label { display: block; padding: 0.1rem 0; }
+    .control.note { display: block; font-size: 0.8rem; opacity: 0.75; line-height: 1.35; }
+    button { font: inherit; font-size: 0.85rem; padding: 0.3rem 0.7rem; background: #2c313c; color: inherit; border: 1px solid #434a58; border-radius: 4px; cursor: pointer; }
+    button:hover { background: #363c49; }
+    main { position: relative; min-width: 0; }
+    #gl-canvas { display: block; width: 100%; height: 100%; background: #14161c; cursor: grab; touch-action: none; outline: none; }
+    #gl-canvas:active { cursor: grabbing; }
+    #hud { position: absolute; left: 0.75rem; top: 0.75rem; margin: 0; padding: 0.4rem 0.6rem; background: rgba(10, 12, 16, 0.65); border-radius: 4px; font: 12px/1.4 ui-monospace, monospace; white-space: pre; pointer-events: none; }
+    #error { position: absolute; left: 1rem; bottom: 1rem; color: #ff8a8a; margin: 0; }
+    @media (max-width: 760px) { #app { grid-template-columns: 1fr; grid-template-rows: 55vh auto; height: auto; } main { order: -1; height: 55vh; } #panel { overflow: visible; } }
+  </style>
+</head>
+<body>
+  <div id="app">
+    <aside id="panel" aria-label="Controls">
+      <h1>Fly-by: lighting and shading</h1>
+      <p class="lead">Pick a fly-by option, then change its path, light and shading. Each option remembers its own settings.</p>
+    </aside>
+    <main>
+      <canvas id="gl-canvas" tabindex="0" aria-label="Fly-by view"></canvas>
+      <pre id="hud"></pre>
+      <p id="error" role="alert"></p>
+    </main>
+  </div>
+  <script type="module" src="main.mjs"></script>
+</body>
+</html>

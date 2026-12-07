@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Utah teapot viewer</title>
+<link rel="icon" href="data:,">
+<style>
+  :root { color-scheme: light; font-family: system-ui, sans-serif; }
+  body { margin: 0; padding: 16px; display: flex; gap: 20px; flex-wrap: wrap; align-items: flex-start; }
+  canvas { border: 1px solid #bbb; background: #fff; max-width: 100%; touch-action: none; cursor: grab; }
+  #panel { width: 360px; max-width: 100%; display: flex; flex-direction: column; gap: 10px; }
+  fieldset { border: 1px solid #ccc; border-radius: 6px; margin: 0; padding: 8px 10px 10px; min-width: 0; width: 100%; box-sizing: border-box; }
+  legend { font-weight: 600; font-size: 0.85rem; padding: 0 4px; }
+  label { display: flex; align-items: center; gap: 8px; font-size: 0.9rem; margin: 4px 0; }
+  label > span { min-width: 92px; flex: none; }
+  select, input[type=range] { flex: 1; min-width: 0; width: 100%; text-overflow: ellipsis; }
+  .buttons { display: flex; gap: 6px; flex-wrap: wrap; }
+  button { padding: 4px 10px; border: 1px solid #888; border-radius: 4px; background: #f4f4f4; cursor: pointer; }
+  button.active { background: #2a6ebb; border-color: #2a6ebb; color: #fff; }
+  #stats { font: 12px/1.45 ui-monospace, Menlo, Consolas, monospace; white-space: pre-wrap; background: #f6f6f6; padding: 8px; border-radius: 6px; margin: 0; }
+  #status { font-size: 0.85rem; white-space: pre-wrap; min-height: 1.2em; }
+  #status.error { color: #b00020; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<canvas id="gl-canvas" width="640" height="640">
+Oops ... your browser doesn't support the HTML5 canvas element
+</canvas>
+
+<div id="panel">
+  <fieldset>
+    <legend>Model</legend>
+    <label><span>Teapot</span>
+      <select id="model">
+        <option value="bezier">Bezier patches (Newell, 32 patches)</option>
+        <option value="obj">OBJ (Yuksel 2026, 35,634 triangles)</option>
+        <option value="gltf">glTF (Yuksel 2026, indexed triangles)</option>
+      </select>
+    </label>
+    <div id="bezier-options">
+      <label><span>Method</span>
+        <select id="method">
+          <option value="evaluate">Evaluate Bernstein basis</option>
+          <option value="subdivide">Subdivide (de Casteljau)</option>
+        </select>
+      </label>
+      <label><span>Tessellation</span>
+        <input id="divisions" type="range" min="1" max="32" step="1" value="8">
+      </label>
+      <div id="divisions-label" style="font-size:0.8rem;margin-left:100px;color:#555"></div>
+      <label><span></span><span style="min-width:0"><input id="fix-cusps" type="checkbox" checked> Fix pole normals</span></label>
+    </div>
+  </fieldset>
+
+  <fieldset>
+    <legend>Shading</legend>
+    <label><span>Style</span>
+      <select id="shading">
+        <option value="wire">Wireframe (see-through)</option>
+        <option value="hidden">Wireframe (hidden lines removed)</option>
+        <option value="flat">Flat</option>
+        <option value="gouraud">Gouraud (per vertex)</option>
+        <option value="phong">Phong (per pixel)</option>
+        <option value="toon1">Toon: blue / yellow</option>
+        <option value="toon2">Toon: yellow / red</option>
+        <option value="normals">Debug: normals</option>
+        <option value="check">Debug: normal side (green ok, red flipped)</option>
+      </select>
+    </label>
+    <label><span></span><span style="min-width:0"><input id="overlay" type="checkbox"> Overlay wireframe</span></label>
+  </fieldset>
+
+  <fieldset>
+    <legend>Instances</legend>
+    <label><span>Layout</span>
+      <select id="layout">
+        <option value="single">1 teapot</option>
+        <option value="pair">2 teapots (instance attribute)</option>
+        <option value="grid">3 x 3 x 3 grid (27)</option>
+      </select>
+    </label>
+    <label><span></span><span style="min-width:0"><input id="tint" type="checkbox"> Tint by gl_InstanceID</span></label>
+  </fieldset>
+
+  <fieldset>
+    <legend>View</legend>
+    <label><span>Projection</span>
+      <select id="projection">
+        <option value="ortho">Orthographic</option>
+        <option value="perspective">Perspective</option>
+      </select>
+    </label>
+    <div class="buttons">
+      <button id="btn-x">Rotate X</button>
+      <button id="btn-y">Rotate Y</button>
+      <button id="btn-z">Rotate Z</button>
+      <button id="btn-toggle">Toggle rotation</button>
+      <button id="btn-reset">Reset view</button>
+    </div>
+    <div style="font-size:0.8rem;color:#555;margin-top:6px">Drag to rotate, wheel to zoom.</div>
+  </fieldset>
+
+  <div id="status" role="status"></div>
+  <pre id="stats"></pre>
+</div>
+
+<script type="module" src="src/main.mjs"></script>
+</body>
+</html>

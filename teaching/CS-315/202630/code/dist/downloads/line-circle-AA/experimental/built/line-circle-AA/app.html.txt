@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Bresenham Rasterization — Aliased vs Antialiased</title>
+  <title>Bresenham Rasterization — coverage AA vs context AA</title>
   <style>
     :root { color-scheme: light; }
     body {
@@ -12,9 +12,8 @@
       color: #1a1a1a; background: #f6f6f8;
     }
     h1 { font-size: 19px; margin: 0 0 2px; }
-    p.sub { margin: 0 0 20px; color: #666; font-size: 13px; }
+    p.sub { margin: 0 0 20px; color: #666; font-size: 13px; max-width: 920px; }
     .stage { display: flex; gap: 24px; flex-wrap: wrap; }
-    .pane { }
     .pane .caption { font-weight: 600; font-size: 13px; margin-bottom: 6px; }
     canvas { border: 1px solid #ccc; background: #fff; display: block; cursor: crosshair; }
 
@@ -38,16 +37,17 @@
   </style>
 </head>
 <body>
-  <h1>Bresenham Rasterization — aliased vs antialiased</h1>
-  <p class="sub">Same line/circle drawn on both grids. Left is hard Bresenham; right applies the selected method.</p>
+  <h1>Bresenham Rasterization — coverage AA vs context AA</h1>
+  <p class="sub">Same line/circle on both grids. Left: Bresenham cells shaded by the selected coverage method.
+    Right: the same hard Bresenham cells, with the WebGL context's <code>antialias</code> attribute toggled on or off.</p>
 
   <div class="stage">
     <div class="pane">
-      <div class="caption">No antialiasing (Bresenham)</div>
+      <div class="caption" id="leftLabel">Bresenham (no AA)</div>
       <canvas id="glLeft" width="440" height="440"></canvas>
     </div>
     <div class="pane">
-      <div class="caption" id="rightLabel">Antialiased</div>
+      <div class="caption" id="rightLabel">Bresenham cells · context antialias: true</div>
       <canvas id="glRight" width="440" height="440"></canvas>
     </div>
   </div>
@@ -73,11 +73,11 @@
     </label>
 
     <label class="field">
-      <span class="lbl">AA method (right)</span>
+      <span class="lbl">Left method</span>
       <select id="method">
-        <option value="wu">Area coverage (Wu)</option>
-        <option value="supersample">Supersampling (k×k)</option>
-        <option value="msaa">MSAA (hardware)</option>
+        <option value="none">Bresenham — no AA</option>
+        <option value="wu">Bresenham + Wu (area coverage)</option>
+        <option value="supersample">Bresenham + supersampling</option>
       </select>
     </label>
 
@@ -86,6 +86,11 @@
       <input id="samples" type="range" min="2" max="6" step="1" value="4" />
       <span id="samplesLabel">4 × 4</span>
     </label>
+
+    <div class="field check">
+      <span class="lbl">Right canvas</span>
+      <div><label><input id="rightAA" type="checkbox" checked /> context antialias: true</label></div>
+    </div>
 
     <div class="field check">
       <span class="lbl">Overlay</span>
@@ -98,6 +103,11 @@
     </div>
   </div>
 
-  <script type="module" src="./main.mjs"></script>
+  <p id="hint"></p>
+  <p id="ctxInfo" class="note"></p>
+
+  <p class="note">Serve over HTTP (e.g. <code>npx serve</code>) — ES modules will not load from <code>file://</code>.</p>
+
+  <script type="module" src="./main.js"></script>
 </body>
 </html>

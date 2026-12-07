@@ -42,6 +42,79 @@ breadcrumb: Code README
 | [`uofrGraphics.mjs`](./common/uofrGraphics.mjs) | *(no header comment)* |
 | [`vertices.mjs`](./common/vertices.mjs) | Control vertices of the patches forming the Utah teapot |
 
+### `experimental/built/asgn2-sample/`
+
+*Source for `asgn2-sample` (read-only copies): [browse all files](./dist/downloads/asgn2-sample/index.html) · [download .zip](./dist/downloads/asgn2-sample.zip)*
+
+| File | Description |
+| --- | --- |
+| [`geometry.mjs`](./dist/downloads/asgn2-sample/experimental/built/asgn2-sample/geometry.mjs.txt) | DOM-free mesh builders. |
+| [`main.mjs`](./dist/downloads/asgn2-sample/experimental/built/asgn2-sample/main.mjs.txt) | Controller: owns the DOM, the five WebGL2 contexts and the frame loop. |
+| [`matrixUtil.mjs`](./dist/downloads/asgn2-sample/experimental/built/asgn2-sample/matrixUtil.mjs.txt) | Small helpers that sit beside Common/MV.mjs. |
+| [`pipeline.mjs`](./dist/downloads/asgn2-sample/experimental/built/asgn2-sample/pipeline.mjs.txt) | Composes M, V and P from the interface state, using the student's functions. |
+| [`renderer.mjs`](./dist/downloads/asgn2-sample/experimental/built/asgn2-sample/renderer.mjs.txt) | DOM-free renderer for one WebGL2 context. |
+| [`state.mjs`](./dist/downloads/asgn2-sample/experimental/built/asgn2-sample/state.mjs.txt) | All interface state lives in one plain object. |
+| [`student.mjs`](./dist/downloads/asgn2-sample/experimental/built/asgn2-sample/student.mjs.txt) | STUDENT FILE: solution for Assignment 2. |
+| [`ui.mjs`](./dist/downloads/asgn2-sample/experimental/built/asgn2-sample/ui.mjs.txt) | The interface: one table describes every control; buildPanel() makes the DOM from it and syncControls() keeps it in step with the state object. |
+| [`views.mjs`](./dist/downloads/asgn2-sample/experimental/built/asgn2-sample/views.mjs.txt) | What each canvas shows. |
+
+### `experimental/built/asgn2-sample/xtra/`
+
+| File | Description |
+| --- | --- |
+| [`initShadersJS.mjs`](./dist/downloads/asgn2-sample/experimental/built/asgn2-sample/xtra/initShadersJS.mjs.txt) | Provides functions to initialize a simple two file shader from JavaScript strings Alex Clarke 2026: |
+| [`MV.mjs`](./dist/downloads/asgn2-sample/experimental/built/asgn2-sample/xtra/MV.mjs.txt) | *(no header comment)* |
+
+### `experimental/built/asgn3-sample/`
+
+*Source for `asgn3-sample` (read-only copies): [browse all files](./dist/downloads/asgn3-sample/index.html) · [download .zip](./dist/downloads/asgn3-sample.zip)*
+
+| File | Description |
+| --- | --- |
+| [`camera.mjs`](./dist/downloads/asgn3-sample/experimental/built/asgn3-sample/camera.mjs.txt) | turns the state into the view matrix V and projection matrix P. |
+| [`flight.mjs`](./dist/downloads/asgn3-sample/experimental/built/asgn3-sample/flight.mjs.txt) | the three ways of flying the camera. |
+| [`geometry.mjs`](./dist/downloads/asgn3-sample/experimental/built/asgn3-sample/geometry.mjs.txt) | DOM-free, GL-free mesh builders for the fly-by scene (Assignment 3). |
+| [`main.mjs`](./dist/downloads/asgn3-sample/experimental/built/asgn3-sample/main.mjs.txt) | the controller: owns the DOM, the input, the animation loop and the WebGL context. |
+| [`renderer.mjs`](./dist/downloads/asgn3-sample/experimental/built/asgn3-sample/renderer.mjs.txt) | the only file that calls WebGL2. |
+| [`scene.mjs`](./dist/downloads/asgn3-sample/experimental/built/asgn3-sample/scene.mjs.txt) | what is in the world: meshes, materials and where everything is placed. |
+| [`shaders.mjs`](./dist/downloads/asgn3-sample/experimental/built/asgn3-sample/shaders.mjs.txt) | GLSL ES 3.00 (WebGL2) shader sources, as JavaScript strings. |
+| [`state.mjs`](./dist/downloads/asgn3-sample/experimental/built/asgn3-sample/state.mjs.txt) | everything the interface can change, in one plain object. |
+| [`ui.mjs`](./dist/downloads/asgn3-sample/experimental/built/asgn3-sample/ui.mjs.txt) | the control panel. |
+
+### `experimental/built/asgn3-sample/asgn2/`
+
+*Source for `asgn3-sample-asgn2` (read-only copies): [browse all files](./dist/downloads/asgn3-sample-asgn2/index.html) · [download .zip](./dist/downloads/asgn3-sample-asgn2.zip)*
+
+| File | Description |
+| --- | --- |
+| [`geometry.mjs`](./dist/downloads/asgn3-sample-asgn2/experimental/built/asgn3-sample/asgn2/geometry.mjs.txt) | DOM-free mesh builders. |
+| [`main.mjs`](./dist/downloads/asgn3-sample-asgn2/experimental/built/asgn3-sample/asgn2/main.mjs.txt) | Controller: owns the DOM, the five WebGL2 contexts and the frame loop. |
+| [`matrixUtil.mjs`](./dist/downloads/asgn3-sample-asgn2/experimental/built/asgn3-sample/asgn2/matrixUtil.mjs.txt) | Small helpers that sit beside Common/MV.mjs. |
+| [`pipeline.mjs`](./dist/downloads/asgn3-sample-asgn2/experimental/built/asgn3-sample/asgn2/pipeline.mjs.txt) | Composes M, V and P from the interface state, using the student's functions. |
+| [`renderer.mjs`](./dist/downloads/asgn3-sample-asgn2/experimental/built/asgn3-sample/asgn2/renderer.mjs.txt) | DOM-free renderer for one WebGL2 context. |
+| [`state.mjs`](./dist/downloads/asgn3-sample-asgn2/experimental/built/asgn3-sample/asgn2/state.mjs.txt) | All interface state lives in one plain object. |
+| [`student.mjs`](./dist/downloads/asgn3-sample-asgn2/experimental/built/asgn3-sample/asgn2/student.mjs.txt) | STUDENT FILE: solution for Assignment 2. |
+| [`ui.mjs`](./dist/downloads/asgn3-sample-asgn2/experimental/built/asgn3-sample/asgn2/ui.mjs.txt) | The interface: one table describes every control; buildPanel() makes the DOM from it and syncControls() keeps it in step with the state object. |
+| [`views.mjs`](./dist/downloads/asgn3-sample-asgn2/experimental/built/asgn3-sample/asgn2/views.mjs.txt) | What each canvas shows. |
+
+### `experimental/built/asgn4-sample/src/`
+
+*Source for `asgn4-sample` (read-only copies): [browse all files](./dist/downloads/asgn4-sample/index.html) · [download .zip](./dist/downloads/asgn4-sample.zip)*
+
+| File | Description |
+| --- | --- |
+| [`cube.mjs`](./dist/downloads/asgn4-sample/experimental/built/asgn4-sample/src/cube.mjs.txt) | A unit cube with per-face normal, tangent and texture coordinates, drawn with the bump-mapped, lit shader. |
+| [`diffusion.mjs`](./dist/downloads/asgn4-sample/experimental/built/asgn4-sample/src/diffusion.mjs.txt) | GPU particle diffusion: the state lives in a texture that is updated by a fragment shader, ping-ponging between two framebuffer-attached textures (the "rende... |
+| [`gl-util.mjs`](./dist/downloads/asgn4-sample/experimental/built/asgn4-sample/src/gl-util.mjs.txt) | Shader program helper (takes shader source strings, like Common/initShadersJS.mjs). |
+| [`main.mjs`](./dist/downloads/asgn4-sample/experimental/built/asgn4-sample/src/main.mjs.txt) | *(no header comment)* |
+| [`mat.mjs`](./dist/downloads/asgn4-sample/experimental/built/asgn4-sample/src/mat.mjs.txt) | Minimal column-major 4x4 matrix helpers (same layout as Common/MV.mjs once flattened). |
+
+### `experimental/built/asgn4-sample/x/`
+
+| File | Description |
+| --- | --- |
+| [`vite.config.mjs`](./dist/downloads/asgn4-sample/experimental/built/asgn4-sample/x/vite.config.mjs.txt) | Relative base so the built site works from any folder on a web server. |
+
 ### `experimental/built/bump-map-explorer/`
 
 *Source for `bump-map-explorer` (read-only copies): [browse all files](./dist/downloads/bump-map-explorer/index.html) · [download .zip](./dist/downloads/bump-map-explorer.zip)*
@@ -198,16 +271,6 @@ breadcrumb: Code README
 | [`lightMath.mjs`](./dist/downloads/light-view-explorer/experimental/built/light-view-explorer/lightMath.mjs.txt) | The light-view explorer's pure logic: the scene of shadowMap.js (a cube, a triangle) plus a floor, the light's and the projector's matrices, the slide of pro... |
 | [`main.mjs`](./dist/downloads/light-view-explorer/experimental/built/light-view-explorer/main.mjs.txt) | *(no header comment)* |
 
-### `experimental/built/line-circle-AA/`
-
-*Source for `line-circle-AA` (read-only copies): [browse all files](./dist/downloads/line-circle-AA/index.html) · [download .zip](./dist/downloads/line-circle-AA.zip)*
-
-| File | Description |
-| --- | --- |
-| [`main.mjs`](./dist/downloads/line-circle-AA/experimental/built/line-circle-AA/main.mjs.txt) | Controller for a side-by-side comparison: a LEFT canvas with no antialiasing (hard Bresenham) and a RIGHT canvas antialiased by a selectable method. |
-| [`raster.mjs`](./dist/downloads/line-circle-AA/experimental/built/line-circle-AA/raster.mjs.txt) | Pure rasterization algorithms. |
-| [`renderer.mjs`](./dist/downloads/line-circle-AA/experimental/built/line-circle-AA/renderer.mjs.txt) | DOM-free WebGL2 renderer for a square grid of cells. |
-
 ### `experimental/built/model-view-projection/`
 
 *Source for `model-view-projection` (read-only copies): [browse all files](./dist/downloads/model-view-projection/index.html) · [download .zip](./dist/downloads/model-view-projection.zip)*
@@ -310,5 +373,26 @@ breadcrumb: Code README
 | --- | --- |
 | [`main.mjs`](./dist/downloads/svg-zoomer/experimental/built/svg-zoomer/main.mjs.txt) | Controller for the vector-vs-raster zoom demo. |
 | [`zoomer.mjs`](./dist/downloads/svg-zoomer/experimental/built/svg-zoomer/zoomer.mjs.txt) | A DOM-free renderer that draws one texture across a full-canvas quad and can magnify it toward a focus point. |
+
+### `experimental/built/teapot-viewer/src/`
+
+*Source for `teapot-viewer` (read-only copies): [browse all files](./dist/downloads/teapot-viewer/index.html) · [download .zip](./dist/downloads/teapot-viewer.zip)*
+
+| File | Description |
+| --- | --- |
+| [`bezier-teapot.mjs`](./dist/downloads/teapot-viewer/experimental/built/teapot-viewer/src/bezier-teapot.mjs.txt) | Newell teapot: 32 bicubic Bezier patches -> indexed triangle mesh. |
+| [`gltf-loader.mjs`](./dist/downloads/teapot-viewer/experimental/built/teapot-viewer/src/gltf-loader.mjs.txt) | glTF 2.0 (.gltf with embedded or external buffers) -> mesh. |
+| [`main.mjs`](./dist/downloads/teapot-viewer/experimental/built/teapot-viewer/src/main.mjs.txt) | Teapot viewer controller: owns the UI, camera and render loop. |
+| [`math.mjs`](./dist/downloads/teapot-viewer/experimental/built/teapot-viewer/src/math.mjs.txt) | Minimal 4x4 / 3x3 matrix helpers. |
+| [`mesh.mjs`](./dist/downloads/teapot-viewer/experimental/built/teapot-viewer/src/mesh.mjs.txt) | Shared mesh representation and helpers. |
+| [`obj-loader.mjs`](./dist/downloads/teapot-viewer/experimental/built/teapot-viewer/src/obj-loader.mjs.txt) | Wavefront OBJ -> mesh. |
+| [`renderer.mjs`](./dist/downloads/teapot-viewer/experimental/built/teapot-viewer/src/renderer.mjs.txt) | WebGL2 renderer for indexed meshes with instancing. |
+| [`teapot-data.mjs`](./dist/downloads/teapot-viewer/experimental/built/teapot-viewer/src/teapot-data.mjs.txt) | Utah teapot (Newell, 1975) as 32 bicubic Bezier patches. |
+
+### `experimental/built/teapot-viewer/tests/`
+
+| File | Description |
+| --- | --- |
+| [`check-models.mjs`](./dist/downloads/teapot-viewer/experimental/built/teapot-viewer/tests/check-models.mjs.txt) | Node checks for everything that does not need a GPU. |
 
 <!-- END:mjs-index -->
