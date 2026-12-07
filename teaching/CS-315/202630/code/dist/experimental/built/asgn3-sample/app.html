@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Fly-by: lighting and shading (WebGL2)</title>
+  <style>*{box-sizing:border-box}body{color:#e6e8eb;background:#15171c;margin:0;font-family:system-ui,sans-serif}#app{grid-template-columns:360px 1fr;height:100vh;display:grid}#panel{background:#1b1e25;border-right:1px solid #2c303a;padding:.75rem 1rem 2rem;overflow-y:auto}#panel h1{margin:0 0 .25rem;font-size:1.05rem}#panel .lead{opacity:.7;margin:0 0 .5rem;font-size:.8rem}.group{margin:.9rem 0}.group[hidden],.control[hidden]{display:none}.group h2{text-transform:uppercase;letter-spacing:.06em;color:#f2b84b;border-bottom:1px solid #2c303a;margin:0 0 .4rem;padding-bottom:.2rem;font-size:.8rem}.control{align-items:center;gap:.5rem;margin:.2rem 0;font-size:.85rem;display:grid}.control.range{grid-template-columns:9.5em 1fr 3.8em}.control.range output{text-align:right;font-variant-numeric:tabular-nums;opacity:.8}.control.color{grid-template-columns:9.5em 4em}.control.checkbox{grid-template-columns:auto 1fr;justify-content:start}.control.choice{display:block}.control.choice label{padding:.1rem 0;display:block}.control.note{opacity:.75;font-size:.8rem;line-height:1.35;display:block}button{font:inherit;color:inherit;cursor:pointer;background:#2c313c;border:1px solid #434a58;border-radius:4px;padding:.3rem .7rem;font-size:.85rem}button:hover{background:#363c49}main{min-width:0;position:relative}#gl-canvas{cursor:grab;touch-action:none;background:#14161c;outline:none;width:100%;height:100%;display:block}#gl-canvas:active{cursor:grabbing}#hud{white-space:pre;pointer-events:none;background:#0a0c10a6;border-radius:4px;margin:0;padding:.4rem .6rem;font:12px/1.4 ui-monospace,monospace;position:absolute;top:.75rem;left:.75rem}#error{color:#ff8a8a;margin:0;position:absolute;bottom:1rem;left:1rem}@media (width<=760px){#app{grid-template-rows:55vh auto;grid-template-columns:1fr;height:auto}main{order:-1;height:55vh}#panel{overflow:visible}}</style>
+  <script type="module" crossorigin src="../../../assets/experimental/built/asgn3-sample/app-VoxF_GyZ.js"></script>
+  <link rel="modulepreload" crossorigin href="../../../assets/modulepreload-polyfill-P2Xu9kJm.js">
+  <link rel="modulepreload" crossorigin href="../../../assets/MV-Cpj122kB.js">
+  <link rel="modulepreload" crossorigin href="../../../assets/rolldown-runtime-DK3Fl9T5.js">
+  <link rel="modulepreload" crossorigin href="../../../assets/student-BKepetyz.js">
+  <link rel="modulepreload" crossorigin href="../../../assets/initShadersJS-BssXODEH.js">
+</head>
+<body>
+  <div id="app">
+    <aside id="panel" aria-label="Controls">
+      <h1>Fly-by: lighting and shading</h1>
+      <p class="lead">Pick a fly-by option, then change its path, light and shading. Each option remembers its own settings.</p>
+    </aside>
+    <main>
+      <canvas id="gl-canvas" tabindex="0" aria-label="Fly-by view"></canvas>
+      <pre id="hud"></pre>
+      <p id="error" role="alert"></p>
+    </main>
+  </div>
+</body>
+</html>
