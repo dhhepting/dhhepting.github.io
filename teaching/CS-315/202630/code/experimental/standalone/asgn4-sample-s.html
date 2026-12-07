@@ -1,0 +1,574 @@
+<!DOCTYPE html>
+<html>
+<meta charset="utf-8">
+
+<!-- full-screen quad (diffusion renders into a texture with it) -->
+<script id="vertex-shader1" type="x-shader/x-vertex">
+#version 300 es
+
+in vec2 aPosition1;
+in vec2 aTexCoord;
+
+out vec2 vTexCoord;
+
+void main()
+{
+    gl_Position = vec4(aPosition1, 0.0, 1.0);
+    vTexCoord = aTexCoord;
+
+}
+</script>
+
+<!-- particles (points into the diffusion texture) -->
+<script id="vertex-shader2" type="x-shader/x-vertex">
+#version 300 es
+
+in  vec2 aPosition2;
+uniform float uPointSize;
+
+void main()
+{
+    gl_PointSize = uPointSize;
+    gl_Position = vec4(aPosition2, 0.0, 1.0);
+}
+</script>
+
+<!-- cube: positions plus a tangent frame (normal, tangent) per vertex -->
+<script id="vertex-shader3" type="x-shader/x-vertex">
+#version 300 es
+
+in vec3 aPosition3;
+in vec2 aTexCoord3;
+in vec3 aNormal3;
+in vec3 aTangent3;
+
+uniform mat4 uModelViewMatrix;
+uniform mat4 uProjectionMatrix;
+
+out vec2 vTexCoord;
+out vec3 vPos;     // eye coordinates
+out vec3 vN;
+out vec3 vT;
+
+void main()
+{
+    vec4 pos = uModelViewMatrix * vec4(aPosition3, 1.0);
+
+    // the model-view matrix is rotation + translation only,
+    // so its upper 3x3 transforms normals correctly
+    mat3 R = mat3(uModelViewMatrix);
+
+    vPos = pos.xyz;
+    vN = R * aNormal3;
+    vT = R * aTangent3;
+    vTexCoord = aTexCoord3;
+    gl_Position = uProjectionMatrix * pos;
+}
+</script>
+
+<!-- diffusion -->
+<script id="fragment-shader1" type="x-shader/x-fragment">
+#version 300 es
+
+precision mediump float;
+
+uniform sampler2D uTextureMap;
+uniform float uDistance;
+uniform float uScale;
+
+in vec2 vTexCoord;
+out vec4 fColor;
+
+void main()
+{
+    float x = vTexCoord.x;
+    float y = vTexCoord.y;
+    fColor = (texture( uTextureMap, vec2(x+uDistance, y))
+                   +texture( uTextureMap, vec2(x, y+uDistance))
+                   +texture( uTextureMap, vec2(x-uDistance, y))
+                   +texture( uTextureMap, vec2(x, y-uDistance)))/uScale;
+
+}
+</script>
+
+<!-- particle colour -->
+<script id="fragment-shader2" type="x-shader/x-fragment">
+#version 300 es
+
+precision mediump float;
+
+out vec4 fColor;
+
+uniform vec4 uColor;
+void
+main()
+{
+    fColor = uColor;
+
+}
+</script>
+
+<!-- cube: bump mapping + Blinn-Phong lighting, all in eye coordinates.
+     The diffusion texture is both the colour and the height map. -->
+<script id="fragment-shader3" type="x-shader/x-fragment">
+#version 300 es
+
+precision highp float;
+
+uniform sampler2D uTextureMap;   // the diffusion texture, mipmapped
+uniform float uHeightEps;        // finite-difference step, in texture coordinates
+uniform float uBumpScale;        // 0 turns bump mapping off
+uniform bool  uLightOn;
+uniform vec3  uLightPosition;    // eye coordinates
+uniform float uShininess;
+
+in vec2 vTexCoord;
+in vec3 vPos;
+in vec3 vN;
+in vec3 vT;
+out vec4 fColor;
+
+float height(vec2 uv)
+{
+    return dot(texture(uTextureMap, uv).rgb, vec3(1.0/3.0));
+}
+
+void main()
+{
+    // tangent frame: T runs along increasing u, B along increasing v
+    vec3 N = normalize(vN);
+    vec3 T = normalize(vT);
+    vec3 B = cross(N, T);
+
+    // slope of the height field along u and v (central differences)
+    float hu = height(vTexCoord + vec2(uHeightEps, 0.0))
+             - height(vTexCoord - vec2(uHeightEps, 0.0));
+    float hv = height(vTexCoord + vec2(0.0, uHeightEps))
+             - height(vTexCoord - vec2(0.0, uHeightEps));
+
+    // tilt the normal away from the uphill direction
+    vec3 n = normalize(N - uBumpScale * (hu * T + hv * B));
+
+    // a little base colour so the unlit parts of the texture still show
+    vec3 albedo = texture(uTextureMap, vTexCoord).rgb + vec3(0.06, 0.08, 0.14);
+
+    if (!uLightOn) { fColor = vec4(albedo, 1.0); return; }
+
+    vec3 L = normalize(uLightPosition - vPos);
+    vec3 V = normalize(-vPos);
+    vec3 H = normalize(L + V);
+
+    // no light on faces that turn away from it, whatever the bumps say
+    float facing = smoothstep(0.0, 0.15, dot(N, L));
+
+    float diff = max(dot(n, L), 0.0) * facing;
+    float spec = pow(max(dot(n, H), 0.0), uShininess) * facing;
+
+    vec3 color = albedo * (0.25 + 0.85 * diff) + vec3(0.5) * spec;
+    fColor = vec4(color, 1.0);
+}
+</script>
+
+<script>
+"use strict";
+
+// ---- the few helpers this page needs, so it depends on nothing else ----------------------
+// Vectors are plain arrays; matrices are Float32Array(16) in column-major order (what WebGL wants).
+
+function vec2(x, y) { return [x, y]; }
+function vec3(x, y, z) { return [x, y, z]; }
+
+// array of small arrays (or a matrix) -> Float32Array
+function flatten(v) {
+    return (v instanceof Float32Array) ? v : new Float32Array(v.flat());
+}
+
+function mult(a, b) {                       // a * b, column vectors
+    var m = new Float32Array(16);
+    for (var c = 0; c < 4; c++)
+        for (var r = 0; r < 4; r++)
+            m[4*c + r] = a[r]*b[4*c] + a[4+r]*b[4*c+1] + a[8+r]*b[4*c+2] + a[12+r]*b[4*c+3];
+    return m;
+}
+
+function perspective(fovyDeg, aspect, near, far) {
+    var f = 1.0 / Math.tan(fovyDeg * Math.PI / 360.0);
+    return new Float32Array([f/aspect, 0, 0, 0,
+                             0, f, 0, 0,
+                             0, 0, (far+near)/(near-far), -1,
+                             0, 0, 2*far*near/(near-far), 0]);
+}
+
+function lookAt(eye, at, up) {
+    var z = normalize3(sub3(eye, at));
+    var x = normalize3(cross3(up, z));
+    var y = cross3(z, x);
+    return new Float32Array([x[0], y[0], z[0], 0,
+                             x[1], y[1], z[1], 0,
+                             x[2], y[2], z[2], 0,
+                             -(x[0]*eye[0] + x[1]*eye[1] + x[2]*eye[2]),
+                             -(y[0]*eye[0] + y[1]*eye[1] + y[2]*eye[2]),
+                             -(z[0]*eye[0] + z[1]*eye[1] + z[2]*eye[2]), 1]);
+}
+
+function rotateX(deg) {
+    var c = Math.cos(deg * Math.PI / 180), s = Math.sin(deg * Math.PI / 180);
+    return new Float32Array([1, 0, 0, 0,  0, c, s, 0,  0, -s, c, 0,  0, 0, 0, 1]);
+}
+
+function rotateY(deg) {
+    var c = Math.cos(deg * Math.PI / 180), s = Math.sin(deg * Math.PI / 180);
+    return new Float32Array([c, 0, -s, 0,  0, 1, 0, 0,  s, 0, c, 0,  0, 0, 0, 1]);
+}
+
+// compile and link a program from the text of two <script> elements
+function initShaders(gl, vertexId, fragmentId) {
+    function compile(type, id) {
+        var shader = gl.createShader(type);
+        gl.shaderSource(shader, document.getElementById(id).textContent.trim());   // #version must come first
+        gl.compileShader(shader);
+        if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS))
+            throw new Error(id + ": " + gl.getShaderInfoLog(shader));
+        return shader;
+    }
+    var program = gl.createProgram();
+    gl.attachShader(program, compile(gl.VERTEX_SHADER, vertexId));
+    gl.attachShader(program, compile(gl.FRAGMENT_SHADER, fragmentId));
+    gl.linkProgram(program);
+    if (!gl.getProgramParameter(program, gl.LINK_STATUS))
+        throw new Error("link: " + gl.getProgramInfoLog(program));
+    return program;
+}
+
+// ---- the demo ----------------------------------------------------------------------------
+
+var canvas;
+var gl;
+
+// diffusion
+var flag = true;
+var texSize = 1024;
+var numPoints = 1000;
+var diffuse = 4.0;
+var pointSize = 10.0;
+
+// cube
+var numFaces = 6;               // 6 = whole cube; 1 = front face only
+var thetaX = 25.0, thetaY = 0.0;
+var dThetaX = 0.3, dThetaY = 0.7;   // degrees per frame
+
+var eye = vec3(0.0, 0.0, 3.0);
+var at  = vec3(0.0, 0.0, 0.0);
+var up  = vec3(0.0, 1.0, 0.0);
+
+// lighting and bump mapping
+var lightPosition = [-1.5, 2.0, 1.0];   // eye coordinates
+var shininess = 40.0;
+var bumpOn = true;
+var lightOn = true;
+var bumpScale = 4.0;        // how strongly the diffusion texture tilts the normal
+
+var texCoord = [
+    vec2(0, 0),
+    vec2(0, 1),
+    vec2(1, 0),
+    vec2(1, 1)
+];
+
+var vertices = [
+    vec2(-1.0, -1.0),
+    vec2(-1.0, 1.0),
+    vec2(1.0, -1.0),
+    vec2(1.0, 1.0)
+];
+
+// Each face lists its corners bottom-left, bottom-right, top-right, top-left
+// (counter-clockwise seen from outside), so every face shows the whole
+// texture, right way round and unmirrored.
+var cubeFaces = [
+    [vec3(-0.5,-0.5, 0.5), vec3( 0.5,-0.5, 0.5), vec3( 0.5, 0.5, 0.5), vec3(-0.5, 0.5, 0.5)],  // front  +z
+    [vec3( 0.5,-0.5,-0.5), vec3(-0.5,-0.5,-0.5), vec3(-0.5, 0.5,-0.5), vec3( 0.5, 0.5,-0.5)],  // back   -z
+    [vec3( 0.5,-0.5, 0.5), vec3( 0.5,-0.5,-0.5), vec3( 0.5, 0.5,-0.5), vec3( 0.5, 0.5, 0.5)],  // right  +x
+    [vec3(-0.5,-0.5,-0.5), vec3(-0.5,-0.5, 0.5), vec3(-0.5, 0.5, 0.5), vec3(-0.5, 0.5,-0.5)],  // left   -x
+    [vec3(-0.5, 0.5, 0.5), vec3( 0.5, 0.5, 0.5), vec3( 0.5, 0.5,-0.5), vec3(-0.5, 0.5,-0.5)],  // top    +y
+    [vec3(-0.5,-0.5,-0.5), vec3( 0.5,-0.5,-0.5), vec3( 0.5,-0.5, 0.5), vec3(-0.5,-0.5, 0.5)]   // bottom -y
+];
+
+var program1, program2, program3;               // diffusion, particles, cube
+var framebuffer;
+var texture1, texture2;                         // diffusion ping-pong
+var samplerSim, samplerView;
+
+var buffer;
+var vaoQuad, vaoPoints, vaoCube;
+
+var colorLoc, modelViewLoc, bumpScaleLoc, lightOnLoc;
+
+function createSimTexture(size) {
+    var t = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, size, size, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    return t;
+}
+
+function createQuadVAO(program) {
+    var vao = gl.createVertexArray();
+    gl.bindVertexArray(vao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+
+    var positionLoc = gl.getAttribLocation(program, "aPosition1");
+    gl.enableVertexAttribArray(positionLoc);
+    gl.vertexAttribPointer(positionLoc, 2, gl.FLOAT, false, 0, 0);
+
+    var texCoordLoc = gl.getAttribLocation(program, "aTexCoord");
+    gl.enableVertexAttribArray(texCoordLoc);
+    gl.vertexAttribPointer(texCoordLoc, 2, gl.FLOAT, false, 0, 32+8*numPoints);
+
+    return vao;
+}
+
+function createCubeAttribute(program, name, size, data) {
+    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+    gl.bufferData(gl.ARRAY_BUFFER, flatten(data), gl.STATIC_DRAW);
+
+    var loc = gl.getAttribLocation(program, name);
+    gl.enableVertexAttribArray(loc);
+    gl.vertexAttribPointer(loc, size, gl.FLOAT, false, 0, 0);
+}
+
+function sub3(a, b) { return [a[0]-b[0], a[1]-b[1], a[2]-b[2]]; }
+function cross3(a, b) {
+    return [a[1]*b[2]-a[2]*b[1], a[2]*b[0]-a[0]*b[2], a[0]*b[1]-a[1]*b[0]];
+}
+function normalize3(a) {
+    var l = Math.sqrt(a[0]*a[0] + a[1]*a[1] + a[2]*a[2]);
+    return [a[0]/l, a[1]/l, a[2]/l];
+}
+
+// two triangles per face, each vertex carrying the face's tangent frame
+function buildCube() {
+    var uv = [vec2(0, 0), vec2(1, 0), vec2(1, 1), vec2(0, 1)];
+    var tri = [0, 1, 2, 0, 2, 3];
+    var positions = [], texCoords = [], normals = [], tangents = [];
+
+    for (var f = 0; f < cubeFaces.length; f++) {
+        var c = cubeFaces[f];
+        var t = normalize3(sub3(c[1], c[0]));   // direction of increasing u
+        var b = normalize3(sub3(c[3], c[0]));   // direction of increasing v
+        var n = cross3(t, b);                   // outward normal
+
+        for (var k = 0; k < tri.length; k++) {
+            positions.push(c[tri[k]]);
+            texCoords.push(uv[tri[k]]);
+            normals.push(vec3(n[0], n[1], n[2]));
+            tangents.push(vec3(t[0], t[1], t[2]));
+        }
+    }
+    return { positions: positions, texCoords: texCoords, normals: normals, tangents: tangents };
+}
+
+window.onload = function init() {
+    canvas = document.getElementById("gl-canvas");
+
+    gl = canvas.getContext('webgl2');
+    if (!gl) alert("WebGL 2.0 isn't available");
+
+    texture1 = createSimTexture(texSize);
+    texture2 = createSimTexture(texSize);
+
+    // The diffusion step reads exact texels (NEAREST, unit 0); the cube wants
+    // mipmapped filtering (unit 1). A sampler object lets the same texture
+    // serve both without changing its parameters every frame.
+    samplerSim = gl.createSampler();
+    gl.samplerParameteri(samplerSim, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    gl.samplerParameteri(samplerSim, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+    gl.samplerParameteri(samplerSim, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.samplerParameteri(samplerSim, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+
+    samplerView = gl.createSampler();
+    gl.samplerParameteri(samplerView, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.samplerParameteri(samplerView, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+    gl.samplerParameteri(samplerView, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.samplerParameteri(samplerView, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+
+    gl.bindSampler(0, samplerSim);
+    gl.bindSampler(1, samplerView);
+
+    //
+    //  Load shaders and initialize attribute buffers
+    //
+
+    program1 = initShaders(gl, "vertex-shader1", "fragment-shader1");
+    program2 = initShaders(gl, "vertex-shader2", "fragment-shader2");
+    program3 = initShaders(gl, "vertex-shader3", "fragment-shader3");
+
+    framebuffer = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture2, 0);
+
+    var status = gl.checkFramebufferStatus(gl.FRAMEBUFFER);
+    if(status != gl.FRAMEBUFFER_COMPLETE) alert('Framebuffer Not Complete');
+
+    for(var i = 0; i<numPoints; i++)
+         vertices[4+i] = vec2(2.0*Math.random()-1.0, 2.0*Math.random()-1.0);
+
+    // quad + particles + quad texture coordinates share one buffer
+
+    buffer = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+    gl.bufferData(gl.ARRAY_BUFFER, 64+8*numPoints, gl.DYNAMIC_DRAW);
+    gl.bufferSubData(gl.ARRAY_BUFFER, 0, flatten(vertices));
+    gl.bufferSubData(gl.ARRAY_BUFFER, 32+8*numPoints, flatten(texCoord));
+
+    vaoQuad = createQuadVAO(program1);
+
+    // particles
+    vaoPoints = gl.createVertexArray();
+    gl.bindVertexArray(vaoPoints);
+    gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+
+    var position2Loc = gl.getAttribLocation(program2, "aPosition2");
+    gl.enableVertexAttribArray(position2Loc);
+    gl.vertexAttribPointer(position2Loc, 2, gl.FLOAT, false, 0, 0);
+
+    // cube
+    var cube = buildCube();
+    vaoCube = gl.createVertexArray();
+    gl.bindVertexArray(vaoCube);
+    createCubeAttribute(program3, "aPosition3", 3, cube.positions);
+    createCubeAttribute(program3, "aTexCoord3", 2, cube.texCoords);
+    createCubeAttribute(program3, "aNormal3",   3, cube.normals);
+    createCubeAttribute(program3, "aTangent3",  3, cube.tangents);
+
+    gl.bindVertexArray(null);
+
+    // uniforms (they persist with each program)
+
+    gl.useProgram(program1);
+    gl.uniform1i( gl.getUniformLocation(program1, "uTextureMap"), 0);
+    gl.uniform1f( gl.getUniformLocation(program1, "uDistance"), 1/texSize);
+    gl.uniform1f( gl.getUniformLocation(program1, "uScale"), diffuse);
+
+    gl.useProgram(program2);
+    gl.uniform1f(gl.getUniformLocation(program2, "uPointSize"), pointSize);
+    colorLoc = gl.getUniformLocation(program2, "uColor");
+
+    gl.useProgram(program3);
+    gl.uniform1i( gl.getUniformLocation(program3, "uTextureMap"), 1);
+    gl.uniform1f( gl.getUniformLocation(program3, "uHeightEps"), 2.0/texSize);
+    gl.uniform3f( gl.getUniformLocation(program3, "uLightPosition"),
+                  lightPosition[0], lightPosition[1], lightPosition[2]);
+    gl.uniform1f( gl.getUniformLocation(program3, "uShininess"), shininess);
+    gl.uniformMatrix4fv(gl.getUniformLocation(program3, "uProjectionMatrix"), false,
+                        flatten(perspective(45.0, canvas.width/canvas.height, 0.1, 20.0)));
+    modelViewLoc = gl.getUniformLocation(program3, "uModelViewMatrix");
+    bumpScaleLoc = gl.getUniformLocation(program3, "uBumpScale");
+    lightOnLoc   = gl.getUniformLocation(program3, "uLightOn");
+
+    window.addEventListener("keydown", function(event) {
+        if (event.key == "b") bumpOn = !bumpOn;
+        else if (event.key == "l") lightOn = !lightOn;
+    });
+
+    render();
+}
+
+// diffuse the old texture into the new one, add the particles;
+// returns the texture holding the newest state
+function stepDiffusion() {
+    var src = flag ? texture1 : texture2;
+    var dst = flag ? texture2 : texture1;
+
+    gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, dst, 0);
+    gl.viewport(0, 0, texSize, texSize);
+
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, src);
+
+    gl.clearColor(0.0, 0.0, 0.0, 0.0);
+    gl.clear( gl.COLOR_BUFFER_BIT );
+
+    gl.useProgram(program1);
+    gl.bindVertexArray(vaoQuad);
+    gl.drawArrays( gl.TRIANGLE_STRIP, 0, 4 );
+
+    gl.useProgram(program2);
+    gl.bindVertexArray(vaoPoints);
+    gl.uniform4f( colorLoc, 0.9, 0.0, 0.9, 1.0);
+    gl.drawArrays(gl.POINTS, 4, numPoints/2);
+    gl.uniform4f( colorLoc, 0.0, 9.0, 0.0, 1.0);
+    gl.drawArrays(gl.POINTS, 4+numPoints/2, numPoints/2);
+
+    return dst;
+}
+
+var render = function(){
+
+    gl.disable(gl.DEPTH_TEST);
+
+    // pass 1: render to texture (diffusion)
+
+    var diffShown = stepDiffusion();
+
+    // pass 2: render to display
+
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+
+    // the cube samples the new texture with mipmaps (unit 1); build them with the framebuffer unbound
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, diffShown);
+    gl.generateMipmap(gl.TEXTURE_2D);
+
+    gl.viewport(0, 0, canvas.width, canvas.height);
+    gl.enable(gl.DEPTH_TEST);
+    gl.clearColor(0.15, 0.15, 0.2, 1.0);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+
+    var modelViewMatrix = mult(lookAt(eye, at, up),
+                               mult(rotateX(thetaX), rotateY(thetaY)));
+
+    gl.useProgram(program3);
+    gl.uniformMatrix4fv(modelViewLoc, false, flatten(modelViewMatrix));
+    gl.uniform1f(bumpScaleLoc, bumpOn ? bumpScale : 0.0);
+    gl.uniform1i(lightOnLoc, lightOn ? 1 : 0);
+    gl.bindVertexArray(vaoCube);
+    gl.drawArrays(gl.TRIANGLES, 0, 6*numFaces);
+
+    thetaX += dThetaX;
+    thetaY += dThetaY;
+
+// move particles in a random direction
+// wrap arounds
+
+    for(var i=0; i<numPoints; i++) {
+        vertices[4+i][0] += 0.01*(2.0*Math.random()-1.0);
+        vertices[4+i][1] += 0.01*(2.0*Math.random()-1.0);
+        if(vertices[4+i][0]>1.0) vertices[4+i][0]-= 2.0;
+        if(vertices[4+i][0]<-1.0) vertices[4+i][0]+= 2.0;
+        if(vertices[4+i][1]>1.0) vertices[4+i][1]-= 2.0;
+        if(vertices[4+i][1]<-1.0) vertices[4+i][1]+= 2.0;
+
+    }
+
+    gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+    gl.bufferSubData(gl.ARRAY_BUFFER,  0, flatten(vertices));
+
+// swap textures
+
+    flag = !flag;
+    requestAnimationFrame(render);
+}
+</script>
+
+
+
+<body>
+<canvas id="gl-canvas" width="1024" height="1024">
+Oops ... your browser doesn't support the HTML5 canvas element
+</canvas>
+<p>
+b: bump mapping on/off &nbsp;&middot;&nbsp; l: lighting on/off
+</p>
+</body>
+</html>
