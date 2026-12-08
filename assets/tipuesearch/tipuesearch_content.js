@@ -3545,7 +3545,7 @@ var tipuesearch = {"pages": [{
     "url": "/teaching/CS-499+900/"
   },{
     "title": "Teaching",
-    "text": "Teaching Current &amp; Upcoming This Semester &mdash; Fall 2026 Today CS 315 : Introduction to Computer Graphics Coming Up &mdash; Winter 2027CS 180 : Human Centred DesignCS 405+805 : Computer Graphics General Information Semester Schedule Computer Science Curriculum Teaching Philosophy Evaluation of Teaching Groupwork Participation Use of Wikipedia Zoom Courses Taught CS 280 : Risk and Reward in the Information Society 202610 202610 CS 315 : Introduction to Computer Graphics 202630 202630 CS 428 : Human Computer Communication 202610 202610",
+    "text": "Teaching Current &amp; Upcoming This Semester &mdash; Fall 2026 Today CS 315 : Introduction to Computer Graphics Coming Up &mdash; Winter 2027 CS 180 : Human Centred Design CS 405+805 : Computer Graphics General Information Semester Schedule Computer Science Curriculum Teaching Philosophy Evaluation of Teaching Groupwork Participation Use of Wikipedia Zoom Courses Taught CS 180 : Human Centred Design 202710 202710 CS 280 : Risk and Reward in the Information Society 202610 202610 CS 315 : Introduction to Computer Graphics 202630 202630 CS 405_805 : Computer Graphics 202710 202710 CS 428 : Human Computer Communication 202610 202610",
     "tags": "",
     "url": "/teaching/"
   },{
