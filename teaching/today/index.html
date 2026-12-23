@@ -185,128 +185,16 @@
 </div>
 <div id="mcb" class="card-body bg-white text-dark bg-opacity-50 overflow-auto">
     <div class="bg-light p-3 mb-2">
-  <h1>
-    Today in Fall 2026
-  </h1>
+  <h1>Today</h1>
   <p>
-    Today is <span id="now"></span>.
-    This semester runs from
-    Tue Sep 1
-    until Tue Dec 22.
+    There are no classes in session right now.
+    See the <a href="/teaching/">teaching page</a> for upcoming terms.
   </p>
-  <p id="wk-now" class="fw-semibold mb-0"></p>
 </div>
-<div class="table-responsive wk-grid">
-  <table class="table table-bordered align-middle text-center mb-2">
-    <thead>
-      <tr>
-        <th scope="col" class="wk-time">Time</th><th scope="col">Mon</th><th scope="col">Tue</th><th scope="col">Wed</th><th scope="col">Thu</th><th scope="col">Fri</th></tr>
-    </thead>
-    <tbody><tr>
-        <th scope="row" class="wk-time">08:30–09:00</th><td class="wk-free" rowspan="3" data-day="Mon" data-start="08:30" data-category="free"></td><td class="wk-free" rowspan="6" data-day="Tue" data-start="08:30" data-category="free"></td><td class="wk-free" rowspan="3" data-day="Wed" data-start="08:30" data-category="free"></td><td class="wk-free" rowspan="18" data-day="Thu" data-start="08:30" data-category="free"></td><td class="wk-free" rowspan="2" data-day="Fri" data-start="08:30" data-category="free"></td></tr><tr>
-        <th scope="row" class="wk-time">09:00–09:30</th></tr><tr>
-        <th scope="row" class="wk-time">09:30–10:00</th><td class="wk-research" rowspan="16" data-day="Fri" data-start="09:30" data-category="research" aria-label="Research meeting time">
-                  <span class="visually-hidden">Research</span>
-                </td></tr><tr>
-        <th scope="row" class="wk-time">10:00–10:30</th><td class="wk-class" rowspan="3" data-day="Mon" data-start="10:00" data-category="class">
-                  <span class="wk-label">CS-315</span><span class="wk-sub">CL-126</span></td><td class="wk-class" rowspan="3" data-day="Wed" data-start="10:00" data-category="class">
-                  <span class="wk-label">CS-315</span><span class="wk-sub">CL-126</span></td></tr><tr>
-        <th scope="row" class="wk-time">10:30–11:00</th></tr><tr>
-        <th scope="row" class="wk-time">11:00–11:30</th></tr><tr>
-        <th scope="row" class="wk-time">11:30–12:00</th><td class="wk-office" rowspan="2" data-day="Mon" data-start="11:30" data-category="office"><span class="wk-label">Office hours</span></td><td class="wk-office" rowspan="2" data-day="Tue" data-start="11:30" data-category="office"><span class="wk-label">Office hours</span></td><td class="wk-office" rowspan="2" data-day="Wed" data-start="11:30" data-category="office"><span class="wk-label">Office hours</span></td></tr><tr>
-        <th scope="row" class="wk-time">12:00–12:30</th></tr><tr>
-        <th scope="row" class="wk-time">12:30–13:00</th><td class="wk-free" rowspan="10" data-day="Mon" data-start="12:30" data-category="free"></td><td class="wk-free" rowspan="10" data-day="Tue" data-start="12:30" data-category="free"></td><td class="wk-reserved" rowspan="10" data-day="Wed" data-start="12:30" data-category="reserved" aria-label="Reserved time">
-                  <span class="visually-hidden">Reserved</span>
-                </td></tr><tr>
-        <th scope="row" class="wk-time">13:00–13:30</th></tr><tr>
-        <th scope="row" class="wk-time">13:30–14:00</th></tr><tr>
-        <th scope="row" class="wk-time">14:00–14:30</th></tr><tr>
-        <th scope="row" class="wk-time">14:30–15:00</th></tr><tr>
-        <th scope="row" class="wk-time">15:00–15:30</th></tr><tr>
-        <th scope="row" class="wk-time">15:30–16:00</th></tr><tr>
-        <th scope="row" class="wk-time">16:00–16:30</th></tr><tr>
-        <th scope="row" class="wk-time">16:30–17:00</th></tr><tr>
-        <th scope="row" class="wk-time">17:00–17:30</th></tr></tbody>
-  </table>
-
-  <ul class="wk-legend list-inline small text-muted mb-0">
-    <li class="list-inline-item"><span class="wk-swatch wk-class"></span>Class</li>
-    <li class="list-inline-item"><span class="wk-swatch wk-office"></span>Office hours</li>
-    <li class="list-inline-item"><span class="wk-swatch wk-research"></span>Research</li>
-    <li class="list-inline-item"><span class="wk-swatch wk-reserved"></span>Reserved</li>
-  </ul>
-</div>
-<style>
-  /* Highlight the slot covering the current time, over any category colour. */
-  td.wk-now { outline: 3px solid var(--bs-warning, #ffc107); outline-offset: -3px; }
-</style>
-
-<script>
-  "use strict";
-  document.addEventListener("DOMContentLoaded", () => {
-    const WD = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-    const STEP_MIN = 30; // matches WeeklyGrid::STEP; each slot is 30 minutes.
-
-    const now = new Date();
-    const nowEl = document.getElementById("now");
-    if (nowEl) {
-      nowEl.textContent = now.toLocaleString("en-CA", {
-        weekday: "long", year: "numeric", month: "long", day: "numeric",
-        hour: "2-digit", minute: "2-digit", hourCycle: "h23"
-      });
-    }
-
-    const readout = document.getElementById("wk-now");
-    const say = (msg) => { if (readout) readout.textContent = msg; };
-
-    const dow = now.getDay();
-    if (dow === 0 || dow === 6) {
-      say("It's the weekend — no scheduled blocks today.");
-      return;
-    }
-
-    const today = WD[dow];
-    const nowMin = now.getHours() * 60 + now.getMinutes();
-    const toMin = (hhmm) => {
-      const [h, m] = hhmm.split(":").map(Number);
-      return h * 60 + m;
-    };
-
-    // Find the cell in today's column whose [start, start + rowSpan*STEP) covers now.
-    let matched = null;
-    for (const td of document.querySelectorAll(`td[data-day="${today}"]`)) {
-      const start = toMin(td.dataset.start);
-      const end = start + (td.rowSpan || 1) * STEP_MIN;
-      if (nowMin >= start && nowMin < end) { matched = td; break; }
-    }
-
-    if (!matched) {
-      say("Nothing scheduled at this time.");
-      return;
-    }
-
-    matched.classList.add("wk-now");
-    const cat = matched.dataset.category;
-    if (cat === "class") {
-      const label = (matched.querySelector(".wk-label")?.textContent || "Class").trim();
-      const sub = (matched.querySelector(".wk-sub")?.textContent || "").trim();
-      say(sub ? `Right now: ${label} (${sub})` : `Right now: ${label}`);
-    } else if (cat === "office") {
-      say("Right now: Office hours");
-    } else if (cat === "research") {
-      say("Right now: Research");
-    } else if (cat === "reserved") {
-      say("Right now: Reserved");
-    } else {
-      say("Right now: nothing scheduled.");
-    }
-  });
-</script>
-
 
   </div>
   <div id="mcbftr" class="card-footer bg-white text-muted bg-opacity-75">
-  Site built: 2026-12-22 12:58 -0600
+  Site built: 2026-12-23 12:51 -0600
   &nbsp;&bull;&nbsp;
   <a href="mailto:daryl.hepting@uregina.ca?subject=Feedback about webpage: https://dhhepting.github.io/teaching/today/">
     Give feedback <span class="d-none d-sm-inline">about page</span>
